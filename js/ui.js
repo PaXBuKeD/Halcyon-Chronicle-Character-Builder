@@ -1,0 +1,599 @@
+// Builder screens. State lives in localStorage; every change re-renders from it.
+import { CONFIG } from './config.js';
+import { norm, key, spellFilter } from './data.js';
+import { renderEntries, renderTags, esc } from './render.js';
+import * as R from './rules.js';
+import { equipmentOptions, itemsOfType, money, nonCoreItems } from './equip.js';
+import { buildSheetPayload, summaryText, classString } from './sheet.js';
+
+const LS = 'halcyon-builder-character';
+let db; let st; let tab = 'basics';
+const $ = (s, el = document) => el.querySelector(s);
+
+export function start(database) {
+  db = database;
+  try { st = JSON.parse(localStorage.getItem(LS)) || R.newCharacter(); } catch { st = R.newCharacter(); }
+  st = { ...R.newCharacter(), ...st };
+  document.body.addEventListener('click', onClick);
+  document.body.addEventListener('change', onChange);
+  document.body.addEventListener('input', onInput);
+  render();
+}
+function save() { localStorage.setItem(LS, JSON.stringify(st)); }
+function update(fn) { fn(st); save(); render(); }
+
+// ---------- path helpers (data-path="levels.0.asi.mode") ----------
+function getPath(o, p) { return p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
+function setPath(o, p, v) {
+  const ks = p.split('.'); let x = o;
+  ks.slice(0, -1).forEach((k, i) => { if (x[k] == null) x[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; x = x[k]; });
+  x[ks[ks.length - 1]] = v;
+}
+
+// ---------- shared bits ----------
+const R08 = () => db.campaign.r08.map(norm);
+const star = (name) => (R08().includes(norm(name)) ? `<a class="r08" href="${CONFIG.links.r08}" target="_blank" title="ปรับกฎในแคมเปญนี้ ดู R08">*</a>` : '');
+const book = (src) => `<span class="book" title="${esc(db.campaign.bookNames[src] || src)}">${esc(db.campaign.sourceAbbr[src] || src)}</span>`;
+const details = (title, html, open = false) => `<details ${open ? 'open' : ''}><summary>${title}</summary><div class="entries">${html}</div></details>`;
+const sel = (path, options, value, placeholder = '— เลือก —', attrs = '') =>
+  `<select data-path="${path}" ${attrs}><option value="">${placeholder}</option>${options.map((o) => {
+    const [v, l] = Array.isArray(o) ? o : [o, o];
+    return `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
+  }).join('')}</select>`;
+const chips = (arr) => arr.map((x) => `<span class="chip">${x}</span>`).join(' ');
+const btn = (label, action, data = '', cls = '') => `<button class="${cls}" data-action="${action}" ${data}>${label}</button>`;
+
+// ---------- render ----------
+function render() {
+  const d = R.derive(db, st);
+  $('#side').innerHTML = sidebar(d);
+  const tabs = [['basics', '1. ข้อมูลและ Ability'], ['species', '2. Species'], ['background', '3. Background'], ['levels', '4. Class และ Level'], ['equipment', '5. อุปกรณ์'], ['export', '6. ส่งออก']];
+  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${l}</button>`).join('');
+  const P = { basics, species, background, levels, equipment, exportPanel }[tab === 'export' ? 'exportPanel' : tab];
+  $('#panel').innerHTML = P(d);
+}
+
+function sidebar(d) {
+  const ab = R.ABIL.map((a) => `<div class="abil"><b>${R.ABIL_SHORT[a]}</b><span class="big">${d.ab[a].total}</span><span>${R.fmt(d.ab[a].mod)}</span>${d.saves.has(a) ? '<i title="Saving throw proficiency">●</i>' : ''}</div>`).join('');
+  const hpRows = d.hp.rows.map((r) => `<tr><td>Lv ${r.charLevel}</td><td>${r.cls} ${r.classLevel}</td><td>${r.die} = ${r.dieVal}</td><td>${R.fmt(r.con)} CON</td><td>${r.bonus ? '+' + r.bonus : ''}</td><td><b>${r.val}</b></td></tr>`).join('');
+  const sk = R.SKILLS.filter((s) => d.skills[s.name]).map((s) => {
+    const x = d.skills[s.name]; const b = d.ab[s.ab].mod + (x.exp ? 2 : 1) * d.pb;
+    return `<li>${s.name} ${R.fmt(b)}${x.exp ? ' <i>(Expertise)</i>' : ''}</li>`;
+  }).join('');
+  const spells = d.spellcasting.map((s) => {
+    const parts = [`Cantrip ${s.chosen.cantrips.length}/${s.cantripsMax}`];
+    if (s.bookMax) {
+      const extra = d.grants.filter((g) => g.owner === s.cls && g.kind === 'known').reduce((a, g) => a + (g.picked?.length || 0), 0);
+      parts.push(`ตำราเวท ${s.chosen.book.length + extra}/${s.bookMax + d.grants.filter((g) => g.owner === s.cls && g.kind === 'known').reduce((a, g) => a + (g.count || 1), 0)}`);
+    }
+    if (s.preparedMax) parts.push(`เตรียม ${s.chosen.prepared.length}/${s.preparedMax}`);
+    return `<li><b>${s.cls}</b> (${R.ABIL_SHORT[s.ability] || ''}, Spell Lv สูงสุด ${s.maxLevel}): ${parts.join(' · ')}</li>`;
+  }).join('');
+  const always = d.grants.filter((g) => g.picked?.length).map((g) => `${g.picked.join(', ')} <span class="muted">(${esc(g.label)})</span>`).join('<br>');
+  const slots = d.slots.length ? d.slots.map((n, i) => `Lv${i + 1}×${n}`).join(' ') : '';
+  return `
+  <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
+  <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
+  <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
+  <div class="stats">
+    <div><span>HP</span><b>${d.hp.total || '-'}</b></div>
+    <div><span>AC</span><b>${d.ac}</b></div>
+    <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
+    <div><span>Speed</span><b>${esc(String(d.speed))}</b></div>
+  </div>
+  <div class="abils">${ab}</div>
+  ${d.hp.rows.length ? details(`HP ${d.hp.total} มาจากไหน`, `<table class="tbl small">${hpRows}</table><p class="muted">Level 1 ได้ Hit Die เต็ม Level ต่อไปใช้ค่าเฉลี่ย (ตามที่ Sheet คำนวณ)</p>`) : ''}
+  ${details('AC', d.acOptions.map((o) => `<div>${esc(o.label)}: <b>${o.ac}</b></div>`).join('') + '<p class="muted">เกราะที่สวมดูในหน้าอุปกรณ์ Sheet จะคิด AC จากเกราะที่เลือกในช่อง Equipped Items</p>')}
+  ${sk ? details(`Skill (${Object.keys(d.skills).length})`, `<ul>${sk}</ul>`) : ''}
+  ${spells ? details('Spell', `<ul>${spells}</ul>${slots ? `<p>Spell Slot: ${slots}</p>` : ''}${d.pact ? `<p>Pact Slot: ${d.pact.count} ช่อง Lv${d.pact.level}</p>` : ''}${always ? `<p><b>Spell จาก Species/Feat/Subclass</b><br>${always}</p>` : ''}`, true) : ''}
+  ${d.feats.length ? details(`Feat (${d.feats.length})`, `<ul>${d.feats.map((f) => `<li>${esc(f.name)}${star(f.name)} <span class="muted">(${esc(f.from)})</span></li>`).join('')}</ul>`) : ''}
+  <div class="issues ${d.issues.length ? '' : 'ok'}">${d.issues.length ? `<b>ยังไม่ครบ ${d.issues.length} ข้อ</b><ul>${d.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '✔ เลือกครบแล้ว'}</div>`;
+}
+
+// ---------- 1. basics & abilities ----------
+function basics(d) {
+  const method = st.abilityMethod;
+  const rows = R.ABIL.map((a) => {
+    const t = d.ab[a];
+    const input = method === 'pointbuy'
+      ? sel(`base.${a}`, Object.keys(R.POINT_BUY_COST).map((n) => [n, `${n} (${R.POINT_BUY_COST[n]} แต้ม)`]), st.base[a], '-')
+      : method === 'array' ? sel(`base.${a}`, R.STANDARD_ARRAY.map(String), st.base[a], '-')
+        : `<input type="number" min="3" max="20" data-path="base.${a}" value="${st.base[a]}">`;
+    return `<tr><td><b>${R.ABIL_FULL[a]}</b></td><td>${input}</td><td>${t.bg ? '+' + t.bg : ''}</td><td>${t.asi ? '+' + t.asi : ''}</td><td>${t.feat ? '+' + t.feat : ''}</td><td class="big">${t.total}</td><td>${R.fmt(t.mod)}</td></tr>`;
+  }).join('');
+  const cost = R.ABIL.reduce((a, k) => a + (R.POINT_BUY_COST[st.base[k]] ?? 0), 0);
+  return `
+  <section><h2>ข้อมูลตัวละคร</h2>
+    <label>ชื่อตัวละคร <input data-path="name" value="${esc(st.name)}"></label>
+    <label>ชื่อผู้เล่น <input data-path="player" value="${esc(st.player)}"></label>
+    <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) ไปเพิ่ม Level ทีละขั้นในหน้า Class และ Level</p>
+  </section>
+  <section><h2>Ability Score</h2>
+    <div class="row">${['pointbuy', 'array'].map((m) => `<label class="radio"><input type="radio" name="am" data-path="abilityMethod" value="${m}" ${method === m ? 'checked' : ''}> ${m === 'pointbuy' ? 'Point Buy (27 แต้ม)' : 'Standard Array (15, 14, 13, 12, 10, 8)'}</label>`).join('')}</div>
+    ${method === 'pointbuy' ? `<p>ใช้ไป <b>${cost}</b>/27 แต้ม</p>` : ''}
+    <table class="tbl"><tr><th></th><th>ค่าเริ่มต้น</th><th>Background</th><th>ASI</th><th>Feat</th><th>รวม</th><th>Mod</th></tr>${rows}</table>
+    <p class="muted">Species ไม่ให้ค่า Ability Score เพิ่ม (กฎแคมเปญ) ค่าที่เพิ่มจาก Background เลือกในหน้า Background ค่าไหนเกิน 20 ไม่ได้</p>
+  </section>`;
+}
+
+// ---------- 2. species ----------
+function species(d) {
+  const sp = R.campSpecies(db, st.species.sheet);
+  const race = d.race;
+  let html = `<section><h2>Species</h2>
+    <button data-action="pickSpecies">${sp ? 'เปลี่ยน Species' : 'เลือก Species'}</button>
+    ${sp ? `<h3>${esc(sp.display)} <span class="muted">ใช้ stat ของ ${esc(race?._versionName || sp.race)}${race?._subName ? ' (' + esc(race._subName) + ')' : ''}</span> ${book(sp.source)}</h3>` : '<p class="muted">ยังไม่ได้เลือก</p>'}`;
+  if (sp && race) {
+    if (sp.chooseVersion && !sp.options.length) {
+      const vers = R.speciesVersions(db, sp);
+      html += `<label>เลือกสาย ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
+    }
+    if (sp.options.length) {
+      html += `<label>ตัวเลือกของเผ่า (ช่อง Config ใน Sheet) ${sel('species.option', sp.options.map((o) => o.option), st.species.option)}</label>`;
+      if (sp.chooseVersion) {
+        const vers = R.speciesVersions(db, sp);
+        html += `<label>สายตาม stat ในหนังสือ ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
+      }
+    }
+    const sizes = race.size || [];
+    if (sizes.length > 1) html += `<label>Size ${sel('species.size', sizes.map((s) => [s, { S: 'Small', M: 'Medium' }[s] || s]), st.species.size)}</label>`;
+    // skills
+    const skc = (race.skillProficiencies || []).find((s) => s.choose || s.any);
+    if (skc) html += skillPicker('species.choices.skills', skc.choose?.count || skc.any || 1, skc.choose?.from?.map(R.skillName), 'Skill จาก Species');
+    // feat (Human Versatile, Custom Lineage)
+    const featGrant = (race.feats || [])[0];
+    if (featGrant || sp.race === 'Custom Lineage') {
+      const lists = sp.race === 'Custom Lineage' ? ['originFeats', 'feats2014'] : ['originFeats'];
+      html += featChooser('species.choices.feat', st.species.choices.feat, lists, 'Feat จาก Species', 'species');
+    }
+    html += grantsUI(d, (g) => g.owner === 'Species');
+    html += details('อ่าน Trait ทั้งหมด', renderEntries(race.entries || []), true);
+  }
+  html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา (ภาษาประจำเผ่า 1 และภาษามาตรฐาน 1 ดู C07)</p>
+    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l), st.languages[i])).join(' ')}</section>`;
+  return html;
+}
+
+// ---------- 3. background ----------
+function background(d) {
+  const bg = d.bg;
+  let html = `<section><h2>Background</h2><button data-action="pickBackground">${bg ? 'เปลี่ยน Background' : 'เลือก Background'}</button>`;
+  if (bg) {
+    const cb = bg._camp;
+    html += `<h3>${esc(cb.display)} <span class="muted">ใช้ stat ของ ${esc(bg.name)}</span> ${book(bg.source)}</h3>`;
+    // ASI
+    const abs = R.bgAbilities(bg);
+    const mode = st.background.asiMode || '21';
+    html += `<h4>เพิ่ม Ability Score (เลือกจาก ${abs.map((a) => R.ABIL_SHORT[a]).join(', ')})</h4>
+      <label class="radio"><input type="radio" name="bgm" data-path="background.asiMode" value="21" ${mode === '21' ? 'checked' : ''}> +2 กับ +1</label>
+      <label class="radio"><input type="radio" name="bgm" data-path="background.asiMode" value="111" ${mode === '111' ? 'checked' : ''}> +1 สามค่า</label><div class="row">`;
+    const cur = st.background.asi || {};
+    if (mode === '21') {
+      const two = Object.keys(cur).find((k) => +cur[k] === 2) || ''; const one = Object.keys(cur).find((k) => +cur[k] === 1) || '';
+      html += `<label>+2 ${sel('bg.asi2', abs.filter((a) => a !== one).map((a) => [a, R.ABIL_FULL[a]]), two, '-', 'data-special="bgasi"')}</label>
+               <label>+1 ${sel('bg.asi1', abs.filter((a) => a !== two).map((a) => [a, R.ABIL_FULL[a]]), one, '-', 'data-special="bgasi"')}</label>`;
+    } else {
+      html += abs.map((a) => `<label class="radio"><input type="checkbox" data-special="bgasi3" value="${a}" ${+cur[a] === 1 ? 'checked' : ''}> ${R.ABIL_FULL[a]}</label>`).join('');
+    }
+    html += '</div>';
+    // skills & tools
+    html += `<h4>Skill</h4><p>${chips(R.bgSkills(bg))}</p>`;
+    const skc = R.bgSkillChoice(bg);
+    if (skc) html += skillPicker('background.choices.skills', skc.count, skc.from, 'เลือก Skill เพิ่ม');
+    const tools = (bg.toolProficiencies || []).flatMap((t) => Object.entries(t).map(([k, v]) => (v === true ? k : `${k} (${v})`)));
+    if (tools.length) html += `<h4>Tool</h4><p>${chips(tools.map(esc))}</p><p class="muted">ถ้า Tool มาจากเล่มอื่น เปลี่ยนเป็น Tool ใดก็ได้จาก Player's Handbook (2024) แทนได้ (กฎ C05 ข้อ 1)</p>`;
+    // feat
+    const opts = R.bgFeatOptions(db, bg);
+    if (opts.length === 1 && opts[0].fixed) {
+      const f = opts[0].fixed;
+      html += `<h4>Origin Feat</h4><p><b>${esc(f.name)}${f.variant ? ' (' + esc(f.variant) + ')' : ''}</b>${star(f.name)} ${book(f.source)}</p>`;
+      html += featSubChoices({ ...f, choices: st.background.featChoices || {} }, 'background.featChoices', d, 'bg');
+    } else if (opts.length) {
+      const lists = [...new Set(opts.map((o) => o.list).filter(Boolean))];
+      const fixed = opts.filter((o) => o.fixed).map((o) => o.fixed);
+      html += featChooser('background.feat', st.background.feat, lists, `Origin Feat (เลือก${fixed.length ? ' ' + fixed.map((f) => f.name).join(' หรือ ') + ' หรือ' : ''} จากรายการ)`, 'bg', fixed);
+    }
+    html += details('อ่านรายละเอียด Background', renderEntries(bg.entries || []));
+  }
+  return html + '</section>';
+}
+
+// ---------- feats ----------
+function featChooser(path, cur, lists, title, slot, extraFixed = []) {
+  let h = `<h4>${title}</h4><button data-action="pickFeat" data-path="${path}" data-lists="${lists.join(',')}" data-extra='${esc(JSON.stringify(extraFixed))}'>${cur ? 'เปลี่ยน Feat' : 'เลือก Feat'}</button> `;
+  if (cur) {
+    h += `<b>${esc(cur.name)}</b>${star(cur.name)} ${cur.source ? book(cur.source) : ''}`;
+    const choicesPath = path.endsWith('.feat') ? path.replace(/\.feat$/, '.featChoices') : path + 'Choices';
+    h += featSubChoices({ ...cur, choices: getPath(st, choicesPath) || {} }, choicesPath, null, slot);
+  }
+  return h;
+}
+function featSubChoices(f, path, d, slot) {
+  const fd = R.getFeat(db, f);
+  if (!fd) return f.source ? '' : '<p class="muted">Feat นี้ไม่มีข้อมูลใน 5eTools ดูรายละเอียดในหนังสือ</p>';
+  let h = '';
+  const choose = fd.ability?.find((x) => x.choose)?.choose;
+  if (choose) h += `<label>เพิ่ม +${choose.amount || 1} ให้ ${sel(`${path}.ability`, choose.from.map((a) => [a, R.ABIL_FULL[a]]), f.choices.ability)}</label>`;
+  const stl = fd.skillToolLanguageProficiencies?.[0]?.choose?.[0] || fd.skillProficiencies?.find((s) => s.choose || s.any);
+  if (stl) {
+    const count = stl.count || stl.choose?.count || stl.any || 1;
+    const from = stl.choose?.from?.map(R.skillName) || (stl.from && !stl.from.includes('anySkill') ? stl.from.map(R.skillName) : null);
+    h += skillPicker(`${path}.skills`, count, from, `Skill จาก ${fd.name}${stl.from?.includes('anyTool') ? ' (เลือก Tool แทนได้ ให้จดใน Sheet เอง)' : ''}`);
+  }
+  const named = (fd.additionalSpells || []).filter((o) => o.name);
+  if (named.length > 1 && !f.variant) h += `<label>รายชื่อ Spell ${sel(`${path}.spellOption`, named.map((o) => o.name), f.choices.spellOption)}</label>`;
+  const dd = d || R.derive(db, st);
+  h += grantsUI(dd, (g) => g.owner === 'Feat' && g.slot === slot);
+  h += details(`อ่าน ${esc(fd.name)}`, renderEntries(fd.entries || []));
+  return h;
+}
+
+// ---------- skills ----------
+function skillPicker(path, count, from, title) {
+  const cur = getPath(st, path) || [];
+  const list = from || R.SKILLS.map((s) => s.name);
+  return `<div class="pick"><b>${title}</b> (เลือก ${count}) <span class="muted">${cur.length}/${count}</span><div class="checks">${list.map((s) => `<label class="radio"><input type="checkbox" data-multi="${path}" data-max="${count}" value="${esc(s)}" ${cur.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div></div>`;
+}
+
+// ---------- spell grants (species, feat, subclass) ----------
+const SCH = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
+function prettyFilter(f) {
+  if (!f) return '';
+  const p = Object.fromEntries(f.split('|').map((x) => x.split('=')));
+  const lv = (p.level || '').split(';').map((x) => (x === '0' ? 'Cantrip' : 'Lv ' + x)).join('/');
+  return [p.class && `Spell ของ ${p.class}`, p.school && `สำนัก ${p.school.split(';').map((x) => SCH[x] || x).join('/')}`, lv].filter(Boolean).join(' · ');
+}
+function grantsUI(d, filter) {
+  const gs = d.grants.filter(filter);
+  if (!gs.length) return '';
+  return `<div class="grants"><b>Spell ที่ได้</b><ul>${gs.map((g) => {
+    const kind = { known: 'รู้', prepared: 'เตรียมไว้เสมอ', innate: 'ร่ายได้โดยไม่ใช้ slot', expanded: 'เพิ่มในรายชื่อ Spell' }[g.kind];
+    if (g.fixed) return `<li>${esc(g.fixed[0])}${star(g.fixed[0])} <span class="muted">(${kind}, Lv ${g.level})</span></li>`;
+    if (g.kind === 'expanded') return `<li class="muted">เพิ่มในรายชื่อ Spell: ${esc(prettyFilter(g.all))}</li>`;
+    return `<li>เลือก ${g.count} (${esc(g.choose ? prettyFilter(g.choose) : g.from?.join(', '))}) <span class="muted">${kind}</span>: ${(g.picked || []).map((n) => `<b>${esc(n)}</b>${star(n)}`).join(', ') || '<i>ยังไม่เลือก</i>'} ${btn('เลือก', 'pickGrant', `data-id="${esc(g.id)}"`)}</li>`;
+  }).join('')}</ul></div>`;
+}
+
+// ---------- 4. levels ----------
+function levels(d) {
+  let h = '<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level 5</p>';
+  d.levelRows.forEach((row) => { h += levelCard(d, row); });
+  if (st.levels.length < CONFIG.maxLevel) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
+  if (st.levels.length) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
+  return h + '</section>';
+}
+
+function levelCard(d, row) {
+  const i = row.index; const lv = row.lv; const cls = row.cls;
+  const p = `levels.${i}`;
+  const classOpts = db.campaign.classes.map((c) => c.name);
+  let h = `<div class="card"><div class="cardhead"><b>Level ${row.charLevel}</b> ${sel(`${p}.cls`, classOpts, lv.cls, '— Class —')} <span class="muted">${esc(lv.cls)} Level ${row.classLevel}</span></div>`;
+  if (i > 0 && !d.levelRows.slice(0, i).some((r) => r.clsName === lv.cls)) {
+    const ok = d.classOrder.slice(0, d.classOrder.indexOf(lv.cls) + 1).every((c) => R.meetsPrimary(R.getClass(db, c), d.ab));
+    h += `<p class="${ok ? 'ok' : 'warn'}">Multiclass: ต้องมี ${esc(R.primaryText(cls))} อย่างน้อย 13 ทั้ง Class เดิมและ Class ใหม่ ${ok ? '✔' : '✘'}</p>`;
+  }
+  // features
+  const feats = R.classFeaturesAt(db, cls, row.classLevel).filter((f) => !f.gainSubclass || f.data);
+  const sc = lv.subclass ? R.getSubclass(db, lv.cls, lv.subclass) : d.subclasses[lv.cls];
+  const scFeats = sc ? R.subclassFeaturesAt(db, sc, row.classLevel) : [];
+  h += '<div class="features">' + feats.map((f) => details(`${esc(f.ref.split('|')[0])}${star(f.ref.split('|')[0])}`, renderEntries(f.data?.entries))).join('')
+    + scFeats.map((f) => details(`${esc(f.ref.split('|')[0])} <span class="muted">(${esc(sc._camp.name)})</span>`, renderEntries(f.data?.entries))).join('') + '</div>';
+  // choices
+  for (const c of R.levelChoices(db, st, d, row)) h += choiceUI(d, row, c, p);
+  // subclass spell grants at this class level
+  h += grantsUI(d, (g) => g.owner === lv.cls && g.level === row.classLevel);
+  return h + '</div>';
+}
+
+function choiceUI(d, row, c, p) {
+  const lv = row.lv;
+  switch (c.type) {
+    case 'skills': return skillPicker(`${p}.skills`, c.count, c.from?.map(R.skillName), `Skill จาก ${lv.cls}`);
+    case 'order': return `<div class="pick"><b>${c.name}</b> ${sel(`${p}.order`, c.options, lv.order)} <span class="muted">${c.cantripBonus} ได้ Cantrip เพิ่ม 1</span></div>`;
+    case 'expertise': {
+      const prof = Object.keys(d.skills).filter((s) => !c.from || c.from.includes(s));
+      return skillPicker(`${p}.expertise`, c.count, prof, 'Expertise (ต้องเป็น Skill ที่มี proficiency)');
+    }
+    case 'subclass': {
+      const subs = R.campSubclasses(db, lv.cls);
+      const cur = subs.find((s) => s.sheet === lv.subclass);
+      return `<div class="pick"><b>Subclass</b> ${btn(cur ? 'เปลี่ยน Subclass' : 'เลือก Subclass', 'pickSubclass', `data-i="${row.index}"`)} ${cur ? `<b>${esc(cur.name)}</b> ${book(cur.source)} ${cur.warn ? '<span class="warn">⚠️ DM ตรวจละเอียดเป็นพิเศษ</span>' : ''}` : ''}</div>`;
+    }
+    case 'asi': {
+      const a = lv.asi || {};
+      let h = `<div class="pick"><b>Ability Score Improvement</b> <label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="asi" ${a.mode === 'asi' ? 'checked' : ''}> เพิ่ม Ability Score</label><label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="feat" ${a.mode === 'feat' ? 'checked' : ''}> รับ Feat</label>`;
+      if (a.mode === 'asi') {
+        h += '<div class="row">' + R.ABIL.map((k) => `<label>${R.ABIL_SHORT[k]} ${sel(`${p}.asi.ab.${k}`, ['1', '2'], a.ab?.[k], '0')}</label>`).join('') + '</div><p class="muted">รวมได้ +2 (ค่าเดียว +2 หรือสองค่า +1)</p>';
+      }
+      if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'darkGifts'], 'Feat', `L${row.charLevel}`);
+      return h + '</div>';
+    }
+    case 'fightingStyle':
+      return `<div class="pick"><b>Fighting Style</b> ${btn(lv.fightingStyle ? 'เปลี่ยน' : 'เลือก', 'pickFeat', `data-path="${p}.fightingStyle" data-lists="fightingStyles"`)} ${lv.fightingStyle ? `<b>${esc(lv.fightingStyle.name)}</b>` : ''}</div>`;
+    case 'optional': {
+      const cur = lv.options?.[c.name] || [];
+      return `<div class="pick"><b>${esc(c.name)}</b> เลือกเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count}</span> ${btn('เลือก', 'pickOptional', `data-i="${row.index}" data-name="${esc(c.name)}" data-count="${c.count}" data-ft="${esc((c.featureType || []).join(','))}" data-pt="${esc(c.planType || '')}"`)}<div>${cur.map((x) => `<span class="chip">${esc(x)}</span>`).join(' ')}</div></div>`;
+    }
+    case 'spells': {
+      const s = lv.spells || {};
+      const ci = d.spellcasting.find((x) => x.cls === lv.cls);
+      let h = `<div class="pick"><b>Spell ที่ได้ใน Level นี้</b> <span class="muted">(รายชื่อ ${esc(c.listClass)}, Spell Level สูงสุด ${c.maxLevel})</span><ul>`;
+      if (c.cantrips) h += `<li>Cantrip เพิ่ม ${c.cantrips}: ${(s.cantrips || []).map(esc).join(', ') || '<i>ยังไม่เลือก</i>'} ${btn('เลือก', 'pickSpells', `data-i="${row.index}" data-kind="cantrips" data-count="${c.cantrips}" data-list="${esc(c.listClass)}" data-max="0"`)}</li>`;
+      if (c.book) h += `<li>เขียนลงตำราเวทเพิ่ม ${c.book}: ${(s.book || []).map(esc).join(', ') || '<i>ยังไม่เลือก</i>'} ${btn('เลือก', 'pickSpells', `data-i="${row.index}" data-kind="book" data-count="${c.book}" data-list="${esc(c.listClass)}" data-max="${c.maxLevel}"`)}</li>`;
+      if (c.prepared) h += `<li>${c.book ? 'เตรียม Spell (จากตำราเวท) เพิ่ม' : 'Spell ที่เตรียมได้เพิ่ม'} ${c.prepared}: ${(s.prepared || []).map(esc).join(', ') || '<i>ยังไม่เลือก</i>'} ${btn('เลือก', 'pickSpells', `data-i="${row.index}" data-kind="prepared" data-count="${c.prepared}" data-list="${esc(c.listClass)}" data-max="${c.maxLevel}" data-frombook="${c.book || ci?.bookMax ? 1 : ''}"`)}</li>`;
+      return h + '</ul></div>';
+    }
+    default: return '';
+  }
+}
+
+// ---------- 5. equipment ----------
+function computeEquipment(d) {
+  const first = d.levelRows[0]?.cls;
+  const items = []; let cp = 0; const notes = [];
+  const take = (opts, choice, prefix) => {
+    if (!opts) return [];
+    const lines = opts[choice] || [];
+    lines.forEach((l, j) => {
+      if (l.kind === 'gold') cp += l.cp;
+      else if (l.kind === 'item') items.push({ name: l.baseName && l.name !== l.baseName && !/\(/.test(l.name) ? l.baseName : l.name, qty: l.qty, src: l.item?.source });
+      else if (l.kind === 'type') { const pick = st.equipment.picks[`${prefix}${j}`]; if (pick) items.push({ name: pick, qty: l.qty }); else notes.push(`ยังไม่ได้เลือก ${l.label}`); }
+      else if (l.kind === 'special') items.push({ name: l.name, qty: l.qty || 1 });
+    });
+    return lines;
+  };
+  const cOpts = first ? equipmentOptions(db, first.startingEquipment) : null;
+  const bOpts = d.bg ? equipmentOptions(db, d.bg.startingEquipment) : null;
+  take(cOpts, st.equipment.classOpt || 'A', 'c');
+  const bgLines = take(bOpts, st.background.equip || 'A', 'b');
+  return { items, cp, money: money(cp), notes, cOpts, bOpts, nonCore: nonCoreItems(bgLines) };
+}
+function equipment(d) {
+  const e = computeEquipment(d);
+  const optUI = (opts, path, cur, prefix, title) => {
+    if (!opts) return `<p class="muted">${title}: ไม่มีข้อมูล</p>`;
+    return `<h4>${title}</h4>` + Object.entries(opts).map(([k, lines]) => `<label class="radio block"><input type="radio" name="${path}" data-path="${path}" value="${k}" ${(cur || 'A') === k ? 'checked' : ''}> <b>(${k})</b> ${lines.map((l, j) => {
+      if (l.kind === 'gold') return money(l.cp).text;
+      if (l.kind === 'type') return (cur || 'A') === k ? `${esc(l.label)} ${sel(`equipment.picks.${prefix}${j}`, itemsOfType(db, l.type).map((it) => it.name), st.equipment.picks[`${prefix}${j}`])}` : esc(l.label);
+      return `${l.qty > 1 ? l.qty + ' ' : ''}${esc(l.name)}${star(l.name)}`;
+    }).join(', ')}</label>`).join('');
+  };
+  return `<section><h2>อุปกรณ์เริ่มต้น</h2>
+    ${optUI(e.cOpts, 'equipment.classOpt', st.equipment.classOpt, 'c', `จาก Class (${esc(d.classOrder[0] || '-')})`)}
+    ${optUI(e.bOpts, 'background.equip', st.background.equip, 'b', `จาก Background (${esc(st.background.sheet || '-')})`)}
+    ${e.nonCore.length ? `<p class="warn">ชุดของ Background มีของจากหนังสือเล่มอื่น (${e.nonCore.map((l) => esc(l.name)).join(', ')}) ตามกฎ C05 อาจต้องรับ 50 GP แทน ให้ DM ตรวจ</p>` : ''}
+    ${e.notes.length ? `<p class="warn">${e.notes.map(esc).join('<br>')}</p>` : ''}
+    <h4>รวม</h4><ul>${e.items.map((i) => `<li>${i.qty > 1 ? i.qty + ' × ' : ''}${esc(i.name)}</li>`).join('')}</ul><p><b>เงิน: ${e.money.text}</b></p>
+    <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ตัวสร้างไม่ได้ใส่ให้</p></section>`;
+}
+
+// ---------- 6. export ----------
+function exportPanel(d) {
+  const e = computeEquipment(d);
+  const payload = buildSheetPayload(db, st, d, e);
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  return `<section><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
+    ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
+    <ol>
+      <li>เปิด <a href="${CONFIG.links.sheetCopy}" target="_blank">Halcyon Chronicle GSheet (ทำสำเนา)</a> แล้วกด Make a copy</li>
+      <li>ในสำเนาของคุณ กดเมนู <b>Halcyon → นำเข้าจาก Character Builder</b> (ครั้งแรก Google จะขออนุญาต ให้กด Continue / Allow)</li>
+      <li>กดปุ่มด้านล่างเพื่อคัดลอกโค้ด แล้ววางในช่องที่ Sheet ถาม กด OK</li>
+    </ol>
+    ${btn('📋 คัดลอกโค้ดสำหรับ Sheet', 'copyCode', '', 'primary')}
+    <textarea id="code" readonly rows="4">${code}</textarea>
+    <h3>สรุปสำหรับแนบ Ticket</h3>
+    <textarea id="summary" readonly rows="8">${esc(summaryText(db, st, d))}</textarea>
+    ${btn('📋 คัดลอกสรุป', 'copySummary')}
+    <h3>บันทึกตัวละครไว้แก้ทีหลัง</h3>
+    ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
+    ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}
+    <p class="muted">ตัวละครที่ทำค้างไว้ถูกเก็บในเบราว์เซอร์นี้อัตโนมัติ</p></section>`;
+}
+
+// ---------- picker modal ----------
+function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail }) {
+  const m = $('#modal');
+  let chosen = [...selected]; let q = ''; let focus = null; let filt = '';
+  const groups = [...new Set(items.map((i) => i.group).filter(Boolean))];
+  const draw = () => {
+    const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q))) && (!filt || i.group === filt));
+    m.innerHTML = `<div class="mbox"><div class="mhead"><b>${title}</b> ${multi ? `<span class="muted">${chosen.length}/${max}</span>` : ''}<button data-m="close">✕</button></div>
+      <div class="mtools"><input id="mq" placeholder="ค้นหา..." value="${esc(q)}">${groups.length > 1 ? `<select id="mg"><option value="">ทั้งหมด</option>${groups.map((g) => `<option ${g === filt ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>` : ''}</div>
+      <div class="mbody"><div class="mlist">${list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}">${multi ? `<input type="checkbox" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>'}</div>
+      <div class="mdetail">${focus ? (detail?.(items.find((x) => x.id === focus)) || '') : '<p class="muted">กดที่ชื่อเพื่ออ่านรายละเอียด</p>'}</div></div>
+      <div class="mfoot">${multi ? `<button data-m="ok" class="primary">ตกลง (${chosen.length}/${max})</button>` : focus ? `<button data-m="ok" class="primary">เลือก</button>` : ''}</div></div>`;
+    m.hidden = false;
+    const qi = $('#mq', m); qi.oninput = () => { q = qi.value; draw(); const n = $('#mq', m); n.focus(); n.setSelectionRange(q.length, q.length); };
+    const g = $('#mg', m); if (g) g.onchange = () => { filt = g.value; draw(); };
+  };
+  m.onclick = (ev) => {
+    const b = ev.target.closest('[data-m]');
+    if (b?.dataset.m === 'close') { m.hidden = true; return; }
+    if (b?.dataset.m === 'ok') { m.hidden = true; onDone(multi ? chosen : [focus]); return; }
+    const it = ev.target.closest('.mi');
+    if (it && !it.classList.contains('dis')) {
+      const id = it.dataset.id; focus = id;
+      if (multi) {
+        if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
+        else if (chosen.length < max) chosen.push(id);
+      }
+      draw();
+    }
+  };
+  draw();
+}
+
+function spellDetail(s) {
+  if (!s) return '';
+  const time = (s.time || []).map((t) => `${t.number} ${t.unit}`).join(', ');
+  const range = s.range?.distance ? `${s.range.distance.amount || ''} ${s.range.distance.type}` : s.range?.type || '';
+  const comp = Object.entries(s.components || {}).map(([k, v]) => (k === 'm' ? `M (${typeof v === 'object' ? v.text : v})` : k.toUpperCase())).join(', ');
+  const dur = (s.duration || []).map((x) => x.type === 'timed' ? `${x.concentration ? 'Concentration, ' : ''}${x.duration.amount} ${x.duration.type}` : x.type).join(', ');
+  return `<h3>${esc(s.name)}${star(s.name)} ${book(s.source)}</h3><p class="muted">${s.level ? 'Level ' + s.level : 'Cantrip'} · ${SCHOOL[s.school] || s.school}</p>
+    <p><b>Casting Time:</b> ${esc(time)} · <b>Range:</b> ${esc(range)}<br><b>Components:</b> ${esc(comp)} · <b>Duration:</b> ${esc(dur)}</p>
+    <div class="entries">${renderEntries(s.entries)}${s.entriesHigherLevel ? renderEntries(s.entriesHigherLevel) : ''}</div>`;
+}
+const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
+const spellItem = (s, taken) => ({ id: s.name, label: s.name, labelHtml: `${esc(s.name)}${star(s.name)}`, sub: `${s.level ? 'Lv ' + s.level : 'Cantrip'} · ${SCHOOL[s.school] || ''} · ${db.campaign.sourceAbbr[s.source] || s.source}`, group: s.level ? `Level ${s.level}` : 'Cantrip', disabled: taken?.has(s.name), data: s });
+
+// ---------- events ----------
+function onClick(ev) {
+  const b = ev.target.closest('[data-action]');
+  if (!b || b.tagName === 'INPUT') return;
+  const a = b.dataset.action;
+  const d = R.derive(db, st);
+  if (a === 'tab') { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
+  if (a === 'pickSpecies') {
+    openPicker({
+      title: 'เลือก Species', items: db.campaign.species.map((s) => ({ id: s.sheet, label: s.sheet, sub: `${db.campaign.sourceAbbr[s.source]}`, group: s.book })),
+      detail: (it) => { const sp = R.campSpecies(db, it.id); const r = db.raceByKey.get(key(sp.race, sp.source)); return `<h3>${esc(sp.display)}</h3><p class="muted">ใช้ stat ของ ${esc(sp.version || sp.race)} ${book(sp.source)}</p>${renderEntries(r?.entries || [])}`; },
+      onDone: ([id]) => update((s) => { s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }),
+    });
+  }
+  if (a === 'pickBackground') {
+    openPicker({
+      title: 'เลือก Background', items: db.campaign.backgrounds.map((b) => ({ id: b.sheet, label: b.sheet, sub: db.campaign.sourceAbbr[b.source], group: b.book })),
+      detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3><p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${renderEntries(bg?.entries || [])}`; },
+      onDone: ([id]) => update((s) => { s.background = { ...R.newCharacter().background, sheet: id }; }),
+    });
+  }
+  if (a === 'pickFeat') {
+    const lists = b.dataset.lists.split(',');
+    const extra = JSON.parse(b.dataset.extra || '[]');
+    const labels = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
+    const items = [...extra.map((f) => ({ ...f, group: 'จาก Background' })), ...lists.flatMap((l) => db.campaign.feats[l].map((f) => ({ ...f, group: labels[l] })))];
+    const lvl = Math.max(1, st.levels.length);
+    openPicker({
+      title: 'เลือก Feat',
+      items: items.map((f) => {
+        const fd = R.getFeat(db, f);
+        const pre = fd?.prerequisite?.[0]?.level; const preLv = typeof pre === 'object' ? pre.level : pre;
+        return { id: `${f.name}|${f.source}`, label: f.name, labelHtml: `${esc(f.name)}${star(f.name)}`, sub: `${f.source ? db.campaign.sourceAbbr[f.source] : 'ไม่มีข้อมูล'}${preLv ? ' · Level ' + preLv + '+' : ''}`, group: f.group, disabled: preLv && preLv > lvl, f, fd };
+      }),
+      detail: (it) => `<h3>${esc(it.label)}${star(it.label)}</h3>${it.fd?.prerequisite ? `<p class="muted">เงื่อนไข: ${esc(JSON.stringify(it.fd.prerequisite).replace(/[{}"[\]]/g, ' '))}</p>` : ''}${renderEntries(it.fd?.entries || []) || '<p class="muted">ไม่มีข้อมูลใน 5eTools</p>'}`,
+      onDone: ([id]) => {
+        const f = items.find((x) => `${x.name}|${x.source}` === id);
+        update((s) => {
+          setPath(s, b.dataset.path, { name: f.name, source: f.source, sheet: f.sheet, variant: f.variant || null });
+          const cp = b.dataset.path.endsWith('.feat') ? b.dataset.path.replace(/\.feat$/, '.featChoices') : null;
+          if (cp) setPath(s, cp, {});
+        });
+      },
+    });
+  }
+  if (a === 'pickSubclass') {
+    const i = +b.dataset.i; const cls = st.levels[i].cls;
+    openPicker({
+      title: `เลือก Subclass ของ ${cls}`,
+      items: R.campSubclasses(db, cls).map((s) => ({ id: s.sheet, label: s.name, labelHtml: `${esc(s.name)} ${s.warn ? '⚠️' : ''}`, sub: db.campaign.sourceAbbr[s.source], group: s.book, s })),
+      detail: (it) => {
+        const sc = R.getSubclass(db, cls, it.id);
+        const fs = (sc?.subclassFeatures || []).map((r) => db.getSubclassFeature(r)).filter(Boolean);
+        return `<h3>${esc(it.label)} ${book(it.s.source)}</h3>${it.s.warn ? '<p class="warn">⚠️ Subclass นี้ DM จะตรวจละเอียดเป็นพิเศษ</p>' : ''}${fs.map((f) => `<p class="h4"><b>Level ${f.level}: ${esc(f.name)}</b></p>${renderEntries(f.entries)}`).join('')}`;
+      },
+      onDone: ([id]) => update((s) => { s.levels[i].subclass = id; }),
+    });
+  }
+  if (a === 'pickOptional') {
+    const i = +b.dataset.i; const name = b.dataset.name; const count = +b.dataset.count;
+    const fts = (b.dataset.ft || '').split(',').filter(Boolean); const pt = b.dataset.pt;
+    const takenElsewhere = new Set(d.optionals.flatMap((o) => o.chosen).filter((x) => !(st.levels[i].options?.[name] || []).includes(x)));
+    const opts = db.campaign.otherOptions.filter((o) => (pt ? o.type === pt : (o.featureType || []).some((f) => fts.some((x) => f === x || f.startsWith(x.split(':')[0]))) || (!o.featureType && fts.includes('EI') && o.type === 'Invocation')));
+    openPicker({
+      title: name, multi: true, max: count, selected: st.levels[i].options?.[name] || [],
+      items: opts.map((o) => {
+        const of = db.optionalfeatures.find((x) => x.name === o.name && x.source === o.source);
+        return { id: o.sheet, label: o.name, sub: o.source ? db.campaign.sourceAbbr[o.source] || o.source : '', disabled: takenElsewhere.has(o.sheet), of };
+      }),
+      detail: (it) => `<h3>${esc(it.label)}</h3>${it.of?.prerequisite ? `<p class="muted">เงื่อนไข: ${esc(JSON.stringify(it.of.prerequisite).replace(/[{}"[\]]/g, ' '))}</p>` : ''}${renderEntries(it.of?.entries || [])}`,
+      onDone: (ids) => update((s) => { setPath(s, `levels.${i}.options.${name}`, ids); }),
+    });
+  }
+  if (a === 'pickSpells') {
+    const i = +b.dataset.i; const kind = b.dataset.kind; const count = +b.dataset.count; const list = b.dataset.list; const maxL = +b.dataset.max;
+    const cls = st.levels[i].cls;
+    const ci = d.spellcasting.find((x) => x.cls === cls);
+    const mine = new Set(st.levels[i].spells?.[kind] || []);
+    const taken = new Set([...(ci?.chosen[kind] || [])].filter((n) => !mine.has(n)));
+    let pool;
+    if (b.dataset.frombook && kind === 'prepared') {
+      const bookNames = [...(ci?.chosen.book || []), ...d.grants.filter((g) => g.owner === cls && g.kind === 'known').flatMap((g) => g.picked || [])];
+      pool = bookNames.map((n) => db.spellByName.get(norm(n))).filter((s) => s && s.level > 0 && s.level <= maxL);
+    } else {
+      const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => spellFilter(db, g.all));
+      pool = [...new Set([...spellFilter(db, `class=${list}`), ...expanded])].filter((s) => (kind === 'cantrips' ? s.level === 0 : s.level >= 1 && s.level <= maxL));
+    }
+    if (kind === 'prepared' && !b.dataset.frombook) for (const g of d.grants.filter((g) => g.owner === cls && g.kind === 'prepared')) for (const n of g.picked || []) taken.add(n);
+    openPicker({
+      title: `${cls}: ${{ cantrips: 'Cantrip', book: 'Spell ลงตำราเวท', prepared: 'Spell ที่เตรียม' }[kind]}`, multi: true, max: count, selected: [...mine],
+      items: pool.map((s) => spellItem(s, taken)), detail: (it) => spellDetail(it.data),
+      onDone: (ids) => update((s) => { setPath(s, `levels.${i}.spells.${kind}`, ids); }),
+    });
+  }
+  if (a === 'pickGrant') {
+    const g = d.grants.find((x) => x.id === b.dataset.id);
+    openPicker({
+      title: `เลือก Spell (${g.label})`, multi: true, max: g.count, selected: g.picked || [],
+      items: g.options.map((s) => spellItem(s)), detail: (it) => spellDetail(it.data),
+      onDone: (ids) => update((s) => { s.grants = s.grants || {}; s.grants[g.id] = ids; }),
+    });
+  }
+  if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
+  if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
+  if (a === 'copyCode') { navigator.clipboard.writeText($('#code').value); b.textContent = '✔ คัดลอกแล้ว'; }
+  if (a === 'copySummary') { navigator.clipboard.writeText($('#summary').value); b.textContent = '✔ คัดลอกแล้ว'; }
+  if (a === 'download') {
+    const blob = new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' });
+    const u = URL.createObjectURL(blob); const l = document.createElement('a');
+    l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
+  }
+  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); save(); tab = 'basics'; render(); } }
+}
+
+function onChange(ev) {
+  const t = ev.target;
+  if (t.dataset.action === 'upload') {
+    const f = t.files[0]; if (!f) return;
+    f.text().then((txt) => { try { const o = JSON.parse(txt); st = { ...R.newCharacter(), ...o }; save(); render(); } catch { alert('ไฟล์ไม่ถูกต้อง'); } });
+    return;
+  }
+  if (t.dataset.special === 'bgasi') {
+    update((s) => {
+      const two = t.dataset.path === 'bg.asi2' ? t.value : Object.keys(s.background.asi || {}).find((k) => +s.background.asi[k] === 2);
+      const one = t.dataset.path === 'bg.asi1' ? t.value : Object.keys(s.background.asi || {}).find((k) => +s.background.asi[k] === 1);
+      s.background.asi = {}; if (two) s.background.asi[two] = 2; if (one && one !== two) s.background.asi[one] = 1;
+    });
+    return;
+  }
+  if (t.dataset.special === 'bgasi3') {
+    update((s) => { const cur = Object.fromEntries(Object.entries(s.background.asi || {}).filter(([, v]) => +v === 1)); if (t.checked) { if (Object.keys(cur).length < 3) cur[t.value] = 1; } else delete cur[t.value]; s.background.asi = cur; });
+    return;
+  }
+  if (t.dataset.multi) {
+    const path = t.dataset.multi; const max = +t.dataset.max;
+    update((s) => { let cur = getPath(s, path) || []; if (t.checked) { if (cur.length < max) cur = [...cur, t.value]; } else cur = cur.filter((x) => x !== t.value); setPath(s, path, cur); });
+    return;
+  }
+  if (t.dataset.path) {
+    const p = t.dataset.path; const v = t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
+    update((s) => {
+      setPath(s, p, v);
+      if (p === 'background.asiMode') s.background.asi = {};
+      if (p === 'species.option') {
+        const sp = R.campSpecies(db, s.species.sheet);
+        if (sp?.chooseVersion) { const vv = R.speciesVersions(db, sp).find((x) => norm(x._versionName).includes(norm(v.split(' ')[0]))); if (vv) s.species.version = vv._versionName; }
+      }
+      const m = p.match(/^levels\.(\d+)\.cls$/);
+      if (m) { const i = +m[1]; s.levels[i] = { cls: v }; }
+      if (/\.asi\.mode$/.test(p)) { const base = p.replace(/\.mode$/, ''); const o = getPath(s, base); setPath(s, base, { mode: v }); }
+    });
+  }
+}
+function onInput(ev) {
+  const t = ev.target;
+  if (t.tagName === 'INPUT' && t.type === 'text' || (t.tagName === 'INPUT' && !t.type)) {
+    if (!t.dataset.path) return;
+    setPath(st, t.dataset.path, t.value); save();
+    const d = R.derive(db, st); $('#side').innerHTML = sidebar(d);
+  }
+}

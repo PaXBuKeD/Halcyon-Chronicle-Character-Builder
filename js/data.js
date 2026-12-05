@@ -1,0 +1,260 @@
+// Loads 5eTools data at runtime, caches it in the browser, resolves _copy/_versions,
+// and builds lookups limited to what the campaign allows.
+import { CONFIG } from './config.js';
+
+const DB_NAME = 'halcyon-builder-cache';
+const STORE = 'files';
+
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function cacheGet(key) {
+  try {
+    const db = await idb();
+    return await new Promise((res) => {
+      const t = db.transaction(STORE).objectStore(STORE).get(key);
+      t.onsuccess = () => res(t.result);
+      t.onerror = () => res(undefined);
+    });
+  } catch { return undefined; }
+}
+async function cachePut(key, val) {
+  try {
+    const db = await idb();
+    db.transaction(STORE, 'readwrite').objectStore(STORE).put(val, key);
+  } catch { /* storage full or private mode: ignore */ }
+}
+export async function clearCache() {
+  try { indexedDB.deleteDatabase(DB_NAME); } catch { }
+}
+
+async function fetchJson(url, onProgress) {
+  if (!CONFIG.noCache) {
+    const hit = await cacheGet(url);
+    if (hit && Date.now() - hit.t < CONFIG.cacheDays * 864e5) { onProgress?.(url, true); return hit.d; }
+  }
+  const r = await fetch(encodeURI(url).replace(/#/g, '%23'));
+  if (!r.ok) throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`);
+  const d = await r.json();
+  if (!CONFIG.noCache) cachePut(url, { t: Date.now(), d });
+  onProgress?.(url, false);
+  return d;
+}
+
+// ---------- generic helpers ----------
+export const clone = (o) => (o === undefined ? o : JSON.parse(JSON.stringify(o)));
+export const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const key = (name, source) => `${String(name).toLowerCase()}|${String(source).toLowerCase()}`;
+
+function applyMod(obj, mod) {
+  if (!mod) return obj;
+  for (const [prop, ops] of Object.entries(mod)) {
+    if (prop === '_') { continue; }
+    for (const op of [].concat(ops)) {
+      if (typeof op === 'string') { if (op === 'remove') delete obj[prop]; continue; }
+      const arr = obj[prop];
+      const nameOf = (e) => (typeof e === 'object' && e ? e.name : e);
+      const items = op.items === undefined ? [] : [].concat(op.items);
+      switch (op.mode) {
+        case 'replaceArr': {
+          if (!Array.isArray(arr)) break;
+          const i = arr.findIndex((e) => (typeof op.replace === 'object' ? nameOf(e) === op.replace.index : nameOf(e) === op.replace));
+          if (i >= 0) arr.splice(i, 1, ...items);
+          break;
+        }
+        case 'removeArr': {
+          if (!Array.isArray(arr)) break;
+          const names = [].concat(op.names ?? op.items ?? []);
+          obj[prop] = arr.filter((e) => !names.includes(nameOf(e)));
+          break;
+        }
+        case 'appendArr': obj[prop] = (arr || []).concat(items); break;
+        case 'prependArr': obj[prop] = items.concat(arr || []); break;
+        case 'appendIfNotExistsArr': obj[prop] = (arr || []).concat(items.filter((x) => !(arr || []).some((y) => JSON.stringify(y) === JSON.stringify(x)))); break;
+        case 'insertArr': { const a = arr || []; a.splice(op.index ?? 0, 0, ...items); obj[prop] = a; break; }
+        case 'replaceTxt': {
+          if (!arr) break;
+          const re = new RegExp(op.replace, op.flags || 'g');
+          obj[prop] = JSON.parse(JSON.stringify(arr).replace(re, op.with));
+          break;
+        }
+        case 'setProp': {
+          const path = op.prop.split('.');
+          let o = obj; for (const p of path.slice(0, -1)) o = o[p] = o[p] || {};
+          o[path[path.length - 1]] = op.value;
+          break;
+        }
+        default: break;
+      }
+    }
+  }
+  return obj;
+}
+
+function resolveCopy(ent, list, keyFn, depth = 0) {
+  if (!ent._copy || depth > 5) return ent;
+  const c = ent._copy;
+  const base = list.find((x) => x !== ent && keyFn(x) === keyFn({ ...ent, ...c }));
+  if (!base) { const o = { ...ent }; delete o._copy; return o; }
+  const resolvedBase = resolveCopy(base, list, keyFn, depth + 1);
+  const out = clone(resolvedBase);
+  delete out.reprintedAs;
+  for (const [k, v] of Object.entries(ent)) if (k !== '_copy') out[k] = clone(v);
+  applyMod(out, c._mod);
+  if (c._preserve) { /* keep */ }
+  return out;
+}
+
+// Expand _versions into separate objects (lineages / legacies / ancestries)
+export function expandVersions(base) {
+  const out = [];
+  for (const v of base._versions || []) {
+    if (v._abstract && v._implementations) {
+      for (const impl of v._implementations) {
+        const vars = impl._variables || {};
+        const absStr = JSON.stringify(v._abstract).replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
+        const abs = JSON.parse(absStr);
+        const o = clone(base); delete o._versions;
+        applyMod(o, abs._mod);
+        o.name = abs.name; o.source = abs.source || base.source;
+        for (const [k, val] of Object.entries(impl)) if (!k.startsWith('_')) o[k] = clone(val);
+        o._versionName = abs.name; o._versionVars = vars;
+        out.push(o);
+      }
+    } else {
+      const o = clone(base); delete o._versions;
+      applyMod(o, v._mod);
+      for (const [k, val] of Object.entries(v)) if (!['_mod', 'name', 'source'].includes(k)) o[k] = clone(val);
+      o._versionName = v.name;
+      out.push(o);
+    }
+  }
+  return out;
+}
+
+// ---------- loader ----------
+export async function loadAll(campaign, onProgress) {
+  const B = CONFIG.dataBase;
+  const officialSpellSources = new Set(campaign.order.spell.filter((s) => !isHomebrew(campaign, s)));
+  const jobs = [];
+  const add = (url) => { jobs.push(url); };
+  ['races.json', 'backgrounds.json', 'feats.json', 'optionalfeatures.json', 'items-base.json', 'items.json',
+    'generated/gendata-spell-source-lookup.json', 'spells/index.json'].forEach((f) => add(B + f));
+  CONFIG.classFiles.forEach((c) => add(`${B}class/class-${c}.json`));
+  CONFIG.homebrewFiles.forEach((f) => add(CONFIG.homebrewBase + f));
+
+  let done = 0;
+  const total = jobs.length + 25;
+  const tick = (u, cached) => { done++; onProgress?.(done, total, u, cached); };
+  const results = await Promise.all(jobs.map((u) => fetchJson(u, tick)));
+  const files = {};
+  jobs.forEach((u, i) => { files[u] = results[i]; });
+
+  const spellIndex = files[B + 'spells/index.json'];
+  const spellUrls = Object.entries(spellIndex).filter(([src]) => officialSpellSources.has(src) || src === 'PHB').map(([, f]) => B + 'spells/' + f);
+  const spellFiles = await Promise.all(spellUrls.map((u) => fetchJson(u, tick)));
+
+  const raw = {};
+  const push = (d) => { for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) (raw[k] = raw[k] || []).push(...v); };
+  for (const [u, d] of Object.entries(files)) if (!u.endsWith('index.json') && !u.includes('gendata')) push(d);
+  spellFiles.forEach(push);
+  const ignore = new Set(CONFIG.ignoreSources);
+  for (const k of Object.keys(raw)) raw[k] = raw[k].filter((x) => !ignore.has(x.source));
+
+  return buildDb(raw, files[B + 'generated/gendata-spell-source-lookup.json'], campaign);
+}
+
+function isHomebrew(campaign, src) {
+  return !['XPHB', 'XDMG', 'PHB', 'FRHoF', 'EFA', 'RHW', 'AU', 'ABH', 'LFL', 'WoW', 'BGG', 'SCAG', 'IDRotF', 'MOT', 'FTD',
+    'BMT', 'SatO', 'OGA', 'GGR', 'XGE', 'EGW', 'MPMM', 'AI', 'SCC', 'TCE', 'AAG', 'LR', 'MTF'].includes(src);
+}
+
+function buildDb(raw, spellLookup, campaign) {
+  const db = { raw, campaign };
+  const byKey = (arr, kf) => { const m = new Map(); for (const x of arr || []) m.set(kf(x), x); return m; };
+
+  // classes
+  const clsKey = (x) => key(x.name, x.source);
+  db.classes = (raw.class || []).map((c) => resolveCopy(c, raw.class, clsKey));
+  db.classByKey = byKey(db.classes, clsKey);
+  const subKey = (x) => `${key(x.name || x.shortName, x.source)}|${norm(x.className)}|${norm(x.classSource)}`;
+  db.subclasses = (raw.subclass || []).map((s) => resolveCopy(s, raw.subclass, (x) => `${key(x.name, x.source)}|${norm(x.className)}|${norm(x.classSource)}`));
+  const cfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${x.level}|${norm(x.source)}`;
+  db.classFeature = byKey(raw.classFeature, cfKey);
+  const scfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${norm(x.subclassShortName)}|${norm(x.subclassSource)}|${x.level}|${norm(x.source)}`;
+  db.subclassFeature = byKey(raw.subclassFeature, scfKey);
+  db.optionalfeatures = (raw.optionalfeature || []);
+  db.feats = (raw.feat || []).map((f) => resolveCopy(f, raw.feat, (x) => key(x.name, x.source)));
+  db.featByKey = byKey(db.feats, (x) => key(x.name, x.source));
+  db.backgrounds = (raw.background || []).map((b) => resolveCopy(b, raw.background, (x) => key(x.name, x.source)));
+  db.bgByKey = byKey(db.backgrounds, (x) => key(x.name, x.source));
+  db.races = (raw.race || []).map((r) => resolveCopy(r, raw.race, (x) => key(x.name, x.source)));
+  db.raceByKey = byKey(db.races, (x) => key(x.name, x.source));
+  db.subraces = raw.subrace || [];
+  db.items = [...(raw.baseitem || []), ...(raw.item || [])].map((i) => (i._copy ? resolveCopy(i, raw.item, (x) => key(x.name, x.source)) : i));
+  db.itemByKey = byKey(db.items, (x) => key(x.name, x.source));
+  db.itemsByName = new Map();
+  for (const it of db.items) { const k = norm(it.name); if (!db.itemsByName.has(k)) db.itemsByName.set(k, []); db.itemsByName.get(k).push(it); }
+
+  // feature lookup helpers
+  db.getClassFeature = (ref) => {
+    const s = typeof ref === 'string' ? ref : ref.classFeature;
+    const [name, className, classSource, level, source] = s.split('|');
+    return db.classFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource)}|${level}|${norm(source || classSource)}`);
+  };
+  db.getSubclassFeature = (ref) => {
+    const s = typeof ref === 'string' ? ref : ref.subclassFeature;
+    const [name, className, classSource, scShort, scSource, level, source] = s.split('|');
+    return db.subclassFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource || 'phb')}|${norm(scShort)}|${norm(scSource)}|${level}|${norm(source || scSource)}`);
+  };
+
+  buildSpells(db, raw, spellLookup, campaign);
+  return db;
+}
+
+function buildSpells(db, raw, lookup, campaign) {
+  const order = campaign.order.spell;
+  const excl = new Set(Object.entries(campaign.spellExclude).flatMap(([src, names]) => names.map((n) => key(n, src))));
+  const all = (raw.spell || []).filter((s) => order.includes(s.source) && !excl.has(key(s.name, s.source)));
+  // keep one version per name: the lowest order wins (C04)
+  const best = new Map();
+  for (const s of all) {
+    const k = norm(s.name);
+    const cur = best.get(k);
+    if (!cur || order.indexOf(s.source) < order.indexOf(cur.source)) best.set(k, s);
+  }
+  db.spells = [...best.values()].sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  db.spellByName = new Map(db.spells.map((s) => [norm(s.name), s]));
+  for (const s of db.spells) {
+    const cls = new Set();
+    const lk = lookup?.[s.source.toLowerCase()]?.[s.name.toLowerCase()];
+    if (lk) {
+      for (const grp of ['class', 'classVariant']) for (const srcClasses of Object.values(lk[grp] || {})) for (const c of Object.keys(srcClasses)) cls.add(c);
+    }
+    for (const c of s.classes?.fromClassList || []) cls.add(c.name);
+    for (const c of s.classes?.fromClassListVariant || []) cls.add(c.name);
+    s._classes = cls;
+  }
+}
+
+// Parse a 5eTools spell filter like "level=0;1;2|class=Wizard|school=N"
+export function spellFilter(db, filter) {
+  const parts = Object.fromEntries(filter.split('|').map((p) => { const [k, v] = p.split('='); return [k.trim().toLowerCase(), (v || '').split(';').map((x) => x.trim())]; }));
+  return db.spells.filter((s) => {
+    if (parts.level && !parts.level.map(Number).includes(s.level)) return false;
+    if (parts.class && !parts.class.some((c) => s._classes.has(c) || [...s._classes].some((x) => norm(x) === norm(c)))) return false;
+    if (parts.school && !parts.school.map((x) => x.toUpperCase()[0]).includes(s.school)) return false;
+    if (parts['components & miscellaneous']?.includes('ritual') && !s.meta?.ritual) return false;
+    return true;
+  });
+}
+
+export function findSpell(db, ref) {
+  const [name] = String(ref).split('#')[0].split('|');
+  return db.spellByName.get(norm(name));
+}

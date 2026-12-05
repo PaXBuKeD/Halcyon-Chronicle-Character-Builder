@@ -1,0 +1,143 @@
+// Builds the data the campaign GSheet import script writes into the player's copy.
+import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies } from './rules.js';
+import { norm } from './data.js';
+
+const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
+// Spell blocks on v2.1: [rows, [bubbleCol, nameCol]...]
+const SPELL_BLOCKS = {
+  0: { rows: [96, 97, 98], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  1: { rows: [100, 101, 102, 103, 104], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+  2: { rows: [106, 107, 108, 109, 110], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  3: { rows: [112, 113, 114, 115, 116], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+  4: { rows: [118, 119, 120, 121], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  5: { rows: [123, 124, 125, 126], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+};
+
+export function classString(db, st, d) {
+  // "Necromancer Wizard 3 Fighter 2": subclass name goes before its class (sheet note on T5)
+  return d.classOrder.map((c) => {
+    const sub = st.levels.find((l) => l.cls === c && l.subclass)?.subclass;
+    return `${sub ? sub + ' ' : ''}${c} ${d.classLevels[c]}`;
+  }).join(' ');
+}
+
+export function buildSheetPayload(db, st, d, equip) {
+  const v = {}; const cfg = {}; const inv = {};
+  const sp = campSpecies(db, st.species.sheet);
+  v.C6 = st.name; v.AE5 = st.player;
+  v.T5 = classString(db, st, d);
+  v.T7 = st.species.sheet;
+  v.AE7 = Math.max(0, d.level - 1);
+  v.AJ11 = st.background.sheet;
+  for (const a of ABIL) v[BASE_CELLS[a]] = +st.base[a];
+
+  // background ability increases
+  const bgPicks = Object.entries(st.background.asi || {}).filter(([, n]) => +n > 0).sort((a, b) => b[1] - a[1]);
+  bgPicks.slice(0, 3).forEach(([a, n], i) => { cfg[`C${7 + i}`] = ABIL_FULL[a]; cfg[`D${7 + i}`] = +n; });
+  const bgFeat = d.feats.find((f) => f.slot === 'bg');
+  if (bgFeat?.chosen) cfg.C11 = sheetFeatName(db, bgFeat);
+  if (st.species.option) cfg.C14 = st.species.option;
+  const spFeat = d.feats.find((f) => f.slot === 'species');
+  if (spFeat) cfg.C16 = sheetFeatName(db, spFeat);
+  for (const l of st.levels) { if (l.order && l.cls === 'Cleric') cfg.C24 = l.order; if (l.order && l.cls === 'Druid') cfg.C25 = l.order; }
+
+  // ability increases from ASI and feats with a chosen ability
+  const inc = [];
+  for (const row of d.levelRows) {
+    const a = row.lv.asi;
+    if (a?.mode === 'asi') for (const [k, n] of Object.entries(a.ab || {})) if (+n > 0) inc.push([k, +n]);
+  }
+  for (const f of d.feats) if (f.choices?.ability && f.data?.ability?.some((x) => x.choose)) inc.push([f.choices.ability, f.data.ability.find((x) => x.choose).choose.amount || 1]);
+  inc.slice(0, 10).forEach(([k, n], i) => { cfg[`C${35 + i}`] = ABIL_FULL[k]; cfg[`D${35 + i}`] = n; });
+
+  // skills (background skills tick themselves on the sheet)
+  SKILLS.forEach((s, i) => {
+    const x = d.skills[s.name];
+    if (!x) return;
+    const onlyBg = x.from.every((f) => f === 'Background');
+    if (x.exp) cfg[`C${52 + i}`] = 'Expertise';
+    else if (!onlyBg) cfg[`C${52 + i}`] = 'Proficient';
+  });
+
+  // feats, fighting styles, ASI lines
+  const lines = [];
+  for (const row of d.levelRows) {
+    if (row.lv.fightingStyle) lines.push(row.lv.fightingStyle.sheet || `Fighting Style: ${row.lv.fightingStyle.name}`);
+    const a = row.lv.asi;
+    if (a?.mode === 'asi') lines.push('Ability Score Improvement');
+    if (a?.mode === 'feat' && a.feat) lines.push(`Feat: ${sheetFeatName(db, { ...a.feat, choices: a.featChoices })}`);
+  }
+  lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
+  const others = d.optionals.flatMap((o) => o.chosen);
+  others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
+
+  // languages (Common comes from the species row)
+  (st.languages || []).filter(Boolean).forEach((l, i) => { v[`R${46 + i}`] = l; });
+
+  // spells
+  const casters = d.spellcasting;
+  if (casters.length) v.C91 = casters[0].listClass === casters[0].cls ? casters[0].cls : casters[0].cls;
+  const byLevel = {};
+  const addSpell = (name, prepared) => {
+    const s = db.spellByName.get(norm(name)); if (!s) return;
+    byLevel[s.level] = byLevel[s.level] || new Map();
+    const cur = byLevel[s.level].get(s.name);
+    byLevel[s.level].set(s.name, cur || prepared);
+  };
+  for (const c of casters) {
+    c.chosen.cantrips.forEach((n) => addSpell(n, true));
+    c.chosen.prepared.forEach((n) => addSpell(n, true));
+    c.chosen.book.forEach((n) => addSpell(n, c.chosen.prepared.includes(n)));
+  }
+  for (const g of d.grants) {
+    const book = d.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
+    for (const n of g.picked || []) addSpell(n, book && g.kind === 'known' ? book.chosen.prepared.includes(n) : true);
+  }
+  for (const [lvl, m] of Object.entries(byLevel)) {
+    const blk = SPELL_BLOCKS[lvl]; if (!blk) continue;
+    const cells = blk.cols.flatMap(([b, n]) => blk.rows.map((r) => [b + r, n + r]));
+    [...m.entries()].slice(0, cells.length).forEach(([name, prep], i) => {
+      const [bc, nc] = cells[i];
+      v[nc] = name; v[bc] = +lvl === 0 ? 'c' : prep ? 1 : 0;
+    });
+  }
+
+  // equipment
+  if (equip) {
+    const armor = []; const weapons = []; const items = [];
+    for (const it of equip.items) {
+      if (db.campaign.gear.includes(it.name)) armor.push(it.name);
+      if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
+      items.push(it);
+    }
+    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; });
+    weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; });
+    items.slice(0, 74).forEach((it, i) => { inv[`I${3 + i}`] = it.qty; inv[`J${3 + i}`] = it.name; });
+    inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
+  }
+
+  return { app: 'halcyon-builder', v: 1, cells: { 'v2.1': v, Config: cfg, Inventory: inv } };
+}
+
+export function sheetFeatName(db, f) {
+  const lists = db.campaign.feats;
+  for (const k of Object.keys(lists)) {
+    const hit = lists[k].find((x) => x.name === f.name && (!f.source || x.source === f.source));
+    if (hit) return hit.sheet.replace(/^Fighting Style: /, 'Fighting Style: ');
+  }
+  return f.name;
+}
+
+// Short text summary for the Discord ticket
+export function summaryText(db, st, d) {
+  const sp = campSpecies(db, st.species.sheet);
+  const L = [];
+  L.push(`**${st.name || '(ยังไม่ตั้งชื่อ)'}** — ${classString(db, st, d)} (Level ${d.level})`);
+  L.push(`Species: ${st.species.sheet}${st.species.option ? ' · ' + st.species.option : ''}${st.species.version ? ' · ' + st.species.version : ''}`);
+  L.push(`Background: ${st.background.sheet}`);
+  L.push(`HP ${d.hp.total} · AC ${d.ac} · Speed ${d.speed}`);
+  L.push(ABIL.map((a) => `${a.toUpperCase()} ${d.ab[a].total}`).join(' · '));
+  if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => f.name).join(', ')}`);
+  if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);
+  return L.join('\n');
+}

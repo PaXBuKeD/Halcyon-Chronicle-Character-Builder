@@ -1,0 +1,67 @@
+// Starting equipment from class and background (5eTools startingEquipment data)
+import { norm, key } from './data.js';
+
+const TYPE_LABEL = {
+  weaponSimple: 'Simple Weapon', weaponMartial: 'Martial Weapon', weaponSimpleMelee: 'Simple Melee Weapon',
+  weaponMartialMelee: 'Martial Melee Weapon', weaponSimpleRanged: 'Simple Ranged Weapon', weaponMartialRanged: 'Martial Ranged Weapon',
+  instrumentMusical: 'Musical Instrument', toolArtisan: "Artisan's Tools", setGaming: 'Gaming Set',
+  focusSpellcastingArcane: 'Arcane Focus', focusSpellcastingDruidic: 'Druidic Focus', focusSpellcastingHoly: 'Holy Symbol',
+};
+const typeOf = (it) => String(it.type || '').split('|')[0];
+
+export function itemsOfType(db, t) {
+  const base = db.items.filter((i) => ['XPHB'].includes(i.source));
+  switch (t) {
+    case 'weaponSimple': return base.filter((i) => i.weaponCategory === 'simple');
+    case 'weaponMartial': return base.filter((i) => i.weaponCategory === 'martial');
+    case 'weaponSimpleMelee': return base.filter((i) => i.weaponCategory === 'simple' && typeOf(i) === 'M');
+    case 'weaponMartialMelee': return base.filter((i) => i.weaponCategory === 'martial' && typeOf(i) === 'M');
+    case 'weaponSimpleRanged': return base.filter((i) => i.weaponCategory === 'simple' && typeOf(i) === 'R');
+    case 'weaponMartialRanged': return base.filter((i) => i.weaponCategory === 'martial' && typeOf(i) === 'R');
+    case 'instrumentMusical': return base.filter((i) => typeOf(i) === 'INS');
+    case 'toolArtisan': return base.filter((i) => typeOf(i) === 'AT');
+    case 'setGaming': return base.filter((i) => typeOf(i) === 'GS');
+    case 'focusSpellcastingArcane': return base.filter((i) => i.arcana || (typeOf(i) === 'SCF' && i.scfType === 'arcane'));
+    case 'focusSpellcastingDruidic': return base.filter((i) => typeOf(i) === 'SCF' && i.scfType === 'druid');
+    case 'focusSpellcastingHoly': return base.filter((i) => typeOf(i) === 'SCF' && i.scfType === 'holy');
+    default: return [];
+  }
+}
+
+export function findItem(db, ref) {
+  const [name, src] = String(ref).split('|');
+  return db.itemByKey.get(key(name, src || 'xphb')) || (db.itemsByName.get(norm(name)) || [])[0];
+}
+
+// Returns {options:{A:[...],B:[...]}} where each line is {kind:'item'|'gold'|'special'|'type', ...}
+export function equipmentOptions(db, startingEquipment) {
+  const data = Array.isArray(startingEquipment) ? startingEquipment : startingEquipment?.defaultData;
+  if (!data?.length) return null;
+  const opts = {};
+  for (const block of data) {
+    for (const [k, list] of Object.entries(block)) {
+      const K = k.toUpperCase();
+      if (K === '_') continue;
+      opts[K] = (opts[K] || []).concat(list.map((e) => parseLine(db, e)));
+    }
+  }
+  return opts;
+}
+function parseLine(db, e) {
+  if (typeof e === 'string') { const it = findItem(db, e); return { kind: 'item', name: it?.name || e.split('|')[0], item: it, qty: 1 }; }
+  if (e.value !== undefined) return { kind: 'gold', cp: e.value };
+  if (e.special) return { kind: 'special', name: e.special, qty: e.quantity || 1 };
+  if (e.equipmentType) return { kind: 'type', type: e.equipmentType, label: e.displayName || TYPE_LABEL[e.equipmentType] || e.equipmentType, qty: e.quantity || 1 };
+  if (e.item) { const it = findItem(db, e.item); return { kind: 'item', name: e.displayName || it?.name || e.item.split('|')[0], baseName: it?.name, item: it, qty: e.quantity || 1 }; }
+  return { kind: 'special', name: JSON.stringify(e) };
+}
+
+export function money(cp) {
+  const gp = Math.floor(cp / 100); const sp = Math.floor((cp % 100) / 10); const c = cp % 10;
+  return { gp, sp, cp: c, text: [gp && `${gp} GP`, sp && `${sp} SP`, c && `${c} CP`].filter(Boolean).join(' ') || '0 GP' };
+}
+
+// Items not from Player's Handbook (2024) / Dungeon Master's Guide (2024): C05 asks the DM to check (may get 50 GP instead)
+export function nonCoreItems(lines) {
+  return lines.filter((l) => l.kind === 'item' && l.item && !['XPHB', 'XDMG'].includes(l.item.source));
+}

@@ -1,0 +1,43 @@
+// ตั้งค่าที่ดึงข้อมูล (แก้ไฟล์นี้ไฟล์เดียวถ้าลิงก์ข้อมูลเปลี่ยน)
+// Where the builder loads rules data from at runtime. The site itself stores no book text.
+export const CONFIG = {
+  // 5eTools data (official books). Change this if the mirror moves.
+  dataBase: 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/',
+  // 5eTools homebrew repository (partner books)
+  homebrewBase: 'https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/',
+  homebrewFiles: [
+    'collection/D&D Beyond; D&D Beyond Drops.json',
+    "collection/Griffin Macaulay; The Griffon's Saddlebag, Book 1 - 2024.json",
+    "collection/Ghostfire Gaming; Grim Hollow - Player's Guide - 2024.json",
+    'collection/Avantris; Crooked Moon.json',
+    'collection/Keith Baker; Exploring Eberron - 2024.json',
+    'class/Mage Hand Press; Gunslinger.json',
+    "collection/MonkeyDM; Steinhardt's Guide to the Eldritch Hunt Player Pack.json",
+    "collection/Mage Hand Press; Valda's Spire of Secrets - Player Pack.json",
+    "collection/Mage Hand Press; Valda's Spire of Secrets - Player Pack 2.json",
+    'collection/Keith Baker; Frontiers of Eberron Quickstone.json',
+    'collection/Kobold Press; Northlands Worldbook.json',
+  ],
+  classFiles: ['artificer', 'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue',
+    'sorcerer', 'warlock', 'wizard'],
+  // Sources inside the loaded files that the campaign never uses
+  ignoreSources: ['CrookedMoon14'],
+  // Link used when a player clicks a name to read the full text
+  readMoreBase: 'https://5e.tools/',
+  // Campaign pages
+  links: {
+    r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
+    r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',
+    sheetCopy: 'https://docs.google.com/spreadsheets/d/1Yp3Byh25DM7uI__hXw7_qZLJZjVpmaYogYh6DV1s1UY/copy',
+  },
+  cacheDays: 7,
+  maxLevel: 5,
+};
+
+// ?data=local loads from ./mirror/ (for testing without internet)
+const qs = new URLSearchParams(location.search);
+if (qs.get('data') === 'local') {
+  CONFIG.dataBase = './mirror/5etools/data/';
+  CONFIG.homebrewBase = './mirror/homebrew/';
+  CONFIG.noCache = true;
+}
