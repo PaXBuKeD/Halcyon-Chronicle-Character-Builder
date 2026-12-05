@@ -1,6 +1,7 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
 import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies } from './rules.js';
 import { norm } from './data.js';
+import { entriesToText } from './render.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
 // Spell blocks on v2.1: [rows, [bubbleCol, nameCol]...]
@@ -9,8 +10,6 @@ const SPELL_BLOCKS = {
   1: { rows: [100, 101, 102, 103, 104], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
   2: { rows: [106, 107, 108, 109, 110], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
   3: { rows: [112, 113, 114, 115, 116], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
-  4: { rows: [118, 119, 120, 121], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
-  5: { rows: [123, 124, 125, 126], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
 };
 
 export function classString(db, st, d) {
@@ -22,7 +21,7 @@ export function classString(db, st, d) {
 }
 
 export function buildSheetPayload(db, st, d, equip) {
-  const v = {}; const cfg = {}; const inv = {};
+  const v = {}; const cfg = {}; const inv = {}; const notes = {};
   const sp = campSpecies(db, st.species.sheet);
   v.C6 = st.name; v.AE5 = st.player;
   v.T5 = classString(db, st, d);
@@ -99,6 +98,7 @@ export function buildSheetPayload(db, st, d, equip) {
     [...m.entries()].slice(0, cells.length).forEach(([name, prep], i) => {
       const [bc, nc] = cells[i];
       v[nc] = name; v[bc] = +lvl === 0 ? 'c' : prep ? 1 : 0;
+      const sp = db.spellByName.get(norm(name)); if (sp) notes[nc] = spellNote(sp);
     });
   }
 
@@ -116,7 +116,16 @@ export function buildSheetPayload(db, st, d, equip) {
     inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
   }
 
-  return { app: 'halcyon-builder', v: 1, cells: { 'v2.1': v, Config: cfg, Inventory: inv } };
+  // personality and appearance
+  const D = st.details || {};
+  const splitLines = (txt, n) => { const a = String(txt || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); if (a.length > n) a.splice(n - 1, a.length, a.slice(n - 1).join(' ')); return a; };
+  [['traits', 12], ['ideals', 16], ['bonds', 20], ['flaws', 24]].forEach(([k, r]) => splitLines(D[k], 3).forEach((t, i) => { v[`AE${r + i}`] = t; }));
+  splitLines(D.backstory, 13).forEach((t, i) => { v[`R${166 + i}`] = t; });
+  if (D.alignment) v.AJ28 = D.alignment;
+  Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
+    .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
+
+  return { app: 'halcyon-builder', v: 2, cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes } };
 }
 
 export function sheetFeatName(db, f) {
@@ -140,4 +149,19 @@ export function summaryText(db, st, d) {
   if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => f.name).join(', ')}`);
   if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);
   return L.join('\n');
+}
+
+const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
+const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
+export function spellNote(s) {
+  const school = SCHOOL[s.school] || s.school;
+  const head = s.level ? `Level ${s.level} ${school}` : `${school} Cantrip`;
+  const time = (s.time || []).map((t) => `${t.number} ${UNIT[t.unit] || t.unit}${t.number > 1 && !['action', 'bonus', 'reaction'].includes(t.unit) ? 's' : ''}${t.condition ? ', ' + t.condition : ''}`).join(' or ') + (s.meta?.ritual ? ' or Ritual' : '');
+  const r = s.range || {};
+  const range = r.distance ? (['self', 'touch', 'sight', 'unlimited'].includes(r.distance.type) ? r.distance.type[0].toUpperCase() + r.distance.type.slice(1) : `${r.distance.amount} ${r.distance.type}`) + (r.type && !['point'].includes(r.type) ? ` (${r.type})` : '') : r.type || '';
+  const c = s.components || {};
+  const comp = [c.v && 'V', c.s && 'S', c.m && `M (${typeof c.m === 'object' ? c.m.text : c.m})`].filter(Boolean).join(', ');
+  const dur = (s.duration || []).map((x) => (x.type === 'timed' ? `${x.concentration ? 'Concentration, up to ' : ''}${x.duration.amount} ${x.duration.type}${x.duration.amount > 1 ? 's' : ''}` : x.type === 'instant' ? 'Instantaneous' : x.type === 'permanent' ? 'Until dispelled' : x.type)).join(' or ');
+  const body = entriesToText(s.entries) + (s.entriesHigherLevel ? '\n\n' + entriesToText(s.entriesHigherLevel) : '');
+  return `${head}\nCasting Time: ${time}\nRange: ${range}\nComponents: ${comp}\nDuration: ${dur}\n\n${body}`.slice(0, 20000);
 }

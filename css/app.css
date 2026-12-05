@@ -96,3 +96,19 @@ details .entries { padding: 2px 12px 8px; }
 .pb button { width: 32px; padding: 4px 0; font-weight: 700; }
 .pb button:disabled { opacity: .3; cursor: not-allowed; }
 .pbv { min-width: 22px; text-align: center; font-size: 17px; color: var(--gold); }
+
+.facets { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; flex: 3; }
+.facets label { margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.facets select { font-size: 12px; padding: 2px 4px; max-width: 150px; }
+.mtools { flex-wrap: wrap; align-items: flex-start; }
+.mtools input { min-width: 200px; }
+.mright { display: flex; flex-direction: column; min-height: 0; }
+.mtray { border-bottom: 1px solid var(--line); max-height: 35%; overflow: auto; }
+.tray { padding: 8px 12px; }
+.chip.x { cursor: pointer; }
+.chip button, .xbtn { background: none; border: none; color: var(--bad); padding: 0 0 0 4px; font-size: 12px; cursor: pointer; }
+.mcount { padding: 4px 10px; }
+.mdetail { flex: 1; }
+textarea { font-family: 'Sarabun', sans-serif; font-size: 14px; }
+input.wide { width: 100%; }
+.preview { max-width: 200px; max-height: 270px; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }

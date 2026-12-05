@@ -59,3 +59,40 @@ function renderEntry(e, depth) {
 }
 
 export { esc };
+
+// Plain-text version for Google Sheet notes: {@tag Name|SRC} -> [Name](https://5e.tools/page.html#name_src)
+const PAGES = { spell: 'spells', creature: 'bestiary', item: 'items', variantrule: 'variantrules', action: 'actions', condition: 'conditionsdiseases', status: 'conditionsdiseases', disease: 'conditionsdiseases', sense: 'senses', skill: 'skills', feat: 'feats', class: 'classes', race: 'races', background: 'backgrounds', optfeature: 'optionalfeatures', hazard: 'trapshazards', deity: 'deities', language: 'languages', table: 'tables' };
+const DEF_SRC = { creature: 'xmm', item: 'xphb', spell: 'xphb', variantrule: 'xphb', action: 'xphb', condition: 'xphb', status: 'xphb', sense: 'xphb', skill: 'xphb', feat: 'xphb' };
+export function tagsToText(str, base = 'https://5e.tools/') {
+  let s = String(str ?? '');
+  for (let i = 0; i < 4 && s.includes('{@'); i++) {
+    s = s.replace(/\{@(\w+)\s([^{}]*?)\}/g, (_, tag, body) => {
+      const p = body.split('|');
+      if (['b', 'bold', 'i', 'italic', 'note', 'filter'].includes(tag)) return p[0];
+      if (['dice', 'damage', 'd20', 'hit', 'chance'].includes(tag)) return p[1] || p[0];
+      if (tag.startsWith('scale')) return p[2] || p[0];
+      if (tag === 'dc') return `DC ${p[0]}`;
+      return p[2] || p[0]; // name only, no links
+    });
+  }
+  return s;
+}
+export function entriesToText(entries) {
+  const out = [];
+  const walk = (e) => {
+    if (e == null) return;
+    if (typeof e === 'string') { out.push(tagsToText(e)); return; }
+    if (Array.isArray(e)) { e.forEach(walk); return; }
+    if (e.type === 'list') { (e.items || []).forEach((it) => { if (typeof it === 'string') out.push('• ' + tagsToText(it)); else if (it.type === 'item') out.push(`• ${it.name ? tagsToText(it.name) + ' ' : ''}${tagsToText(it.entry || (it.entries || []).filter((x) => typeof x === 'string').join(' '))}`); else walk(it); }); return; }
+    if (e.type === 'table') { if (e.caption) out.push(tagsToText(e.caption)); out.push((e.colLabels || []).map(tagsToText).join(' | ')); (e.rows || []).forEach((r) => out.push((r.row || r).map((c) => (typeof c === 'object' ? (c.roll ? (c.roll.exact ?? `${c.roll.min}-${c.roll.max}`) : '') : tagsToText(c))).join(' | '))); return; }
+    if (e.entries) {
+      const first = e.entries[0];
+      if (e.name && typeof first === 'string') { out.push(`${tagsToText(e.name)}. ${tagsToText(first)}`); e.entries.slice(1).forEach(walk); }
+      else { if (e.name) out.push(tagsToText(e.name)); e.entries.forEach(walk); }
+      return;
+    }
+    if (e.entry) out.push(tagsToText(e.entry));
+  };
+  walk(entries);
+  return out.join('\n\n');
+}

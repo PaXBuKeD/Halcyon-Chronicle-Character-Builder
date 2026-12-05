@@ -37,7 +37,8 @@ export function newCharacter() {
     species: { sheet: '', version: '', option: '', size: '', choices: {} },
     languages: ['', ''],
     background: { sheet: '', asiMode: '21', asi: {}, feat: null, choices: {}, equip: 'A' },
-    levels: [],
+    levels: [], prepared: {},
+    details: { alignment: '', traits: '', ideals: '', bonds: '', flaws: '', backstory: '', age: '', height: '', weight: '', size: '', gender: '', eyes: '', hair: '', skin: '', appearanceUrl: '', symbolUrl: '' },
     equipment: { classOpt: 'A', picks: {} },
     notes: {},
   };
@@ -406,7 +407,8 @@ function deriveSpells(db, st, out) {
     else if (ci.prog === '1/3') casterLevel += multi ? Math.floor(lvl / 3) : Math.floor(lvl / 3);
     const orderBonus = ORDERS[c] && st.levels.find((l) => l.cls === c && l.order === ORDERS[c].cantripBonus) ? 1 : 0;
     const chosen = { cantrips: [], prepared: [], book: [] };
-    for (const row of out.levelRows.filter((r) => r.clsName === c)) for (const k of ['cantrips', 'prepared', 'book']) chosen[k].push(...(row.lv.spells?.[k] || []));
+    for (const row of out.levelRows.filter((r) => r.clsName === c)) for (const k of ['cantrips', 'book']) chosen[k].push(...(row.lv.spells?.[k] || []));
+    chosen.prepared = [...(st.prepared?.[c] || [])];
     const entry = {
       cls: c, ability: ci.ability, listClass: ci.listClass, prog: ci.prog, level: lvl,
       maxLevel: maxSpellLevel(ci.prog, lvl),
@@ -457,6 +459,9 @@ function deriveSpells(db, st, out) {
     if (g.fixed) g.fixed = g.fixed.map((n) => findSpell(db, n)?.name || n);
     g.picked = g.fixed || chosenGrants[g.id] || [];
     g.options = g.choose ? spellFilter(db, g.choose) : g.from ? g.from.map((x) => findSpell(db, x)).filter(Boolean) : [];
+    // Spells added to a spellbook (Wizard subclass features) can't be cantrips: cantrips aren't kept in a spellbook
+    const bookOwner = out.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
+    if (bookOwner && g.kind === 'known') { g.options = g.options.filter((s) => s.level > 0); g.toBook = true; }
   }
   out.grants = grants;
 }
@@ -537,10 +542,10 @@ function validate(db, st, out) {
     if (s.chosen.cantrips.length < s.cantripsMax) I.push(`${s.cls}: Cantrip ยังเลือกไม่ครบ (${s.chosen.cantrips.length}/${s.cantripsMax})`);
     if (s.bookMax) {
       if (s.chosen.book.length < s.bookMax) I.push(`${s.cls}: Spell ในตำราเวทยังไม่ครบ (${s.chosen.book.length}/${s.bookMax})`);
-      if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ที่เตรียมยังไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax})`);
-    } else if (s.preparedMax) {
-      if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ยังเลือกไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax})`);
-      if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เลือก Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
+    }
+    if (s.preparedMax) {
+      if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ที่เตรียมยังไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax}) ไปที่แท็บเตรียม Spell`);
+      if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เตรียม Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
     }
   }
   for (const g of out.grants) if (g.choose && (g.picked?.length || 0) < g.count) I.push(`${g.label}: ยังเลือก Spell ไม่ครบ`);
@@ -595,7 +600,7 @@ export function levelChoices(db, st, d, row) {
   if (ci) {
     const orderBonus = ORDERS[row.clsName] && row.lv.order === ORDERS[row.clsName].cantripBonus && cl === 1 ? 1 : 0;
     const dc = progAt(ci.cantrips, cl) - progAt(ci.cantrips, cl - 1) + orderBonus;
-    const dp = progAt(ci.prepared, cl) - progAt(ci.prepared, cl - 1);
+    const dp = 0; // prepared spells are picked in the final "เตรียม Spell" step
     const db_ = ci.book ? (ci.book[cl - 1] || 0) : 0;
     if (dc > 0 || dp > 0 || db_ > 0) ch.push({ type: 'spells', cantrips: dc, prepared: dp, book: db_, listClass: ci.listClass, maxLevel: maxSpellLevel(ci.prog, cl), prog: ci.prog });
   }

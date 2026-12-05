@@ -22,7 +22,7 @@ async function boot() {
   }
 }
 document.querySelector('#refresh').addEventListener('click', async () => {
-  if (!confirm('ล้างข้อมูลที่เก็บในเครื่องแล้วโหลดใหม่จาก 5eTools? (ตัวละครที่ทำค้างไม่หาย)')) return;
+  if (!confirm('ล้างข้อมูลที่เก็บในเครื่องแล้วโหลดข้อมูลกฎใหม่? (ตัวละครที่ทำค้างไม่หาย)')) return;
   await clearCache(); location.reload();
 });
 boot();
