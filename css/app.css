@@ -91,3 +91,8 @@ details .entries { padding: 2px 12px 8px; }
 .mi.on span { color: var(--gold); font-weight: 600; }
 .mi.dis { opacity: .4; cursor: not-allowed; }
 @media (max-width: 700px) { .mbody { grid-template-columns: 1fr; grid-template-rows: 45% 55%; } .mlist { border-right: none; border-bottom: 1px solid var(--line); } }
+
+.pb { display: inline-flex; align-items: center; gap: 6px; }
+.pb button { width: 32px; padding: 4px 0; font-weight: 700; }
+.pb button:disabled { opacity: .3; cursor: not-allowed; }
+.pbv { min-width: 22px; text-align: center; font-size: 17px; color: var(--gold); }

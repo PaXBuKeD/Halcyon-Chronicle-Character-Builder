@@ -212,7 +212,7 @@ export function derive(db, st) {
 
   // ability scores
   const ab = {};
-  for (const a of ABIL) ab[a] = { base: +st.base[a] || 8, bg: 0, asi: 0, feat: 0 };
+  for (const a of ABIL) ab[a] = { base: +st.base[a] || 0, bg: 0, asi: 0, feat: 0 };
   for (const [a, v] of Object.entries(st.background.asi || {})) if (ab[a]) ab[a].bg += +v || 0;
 
   // levels
@@ -482,7 +482,8 @@ function validate(db, st, out) {
   const I = out.issues;
   if (!st.species.sheet) I.push('ยังไม่ได้เลือก Species');
   if (!st.background.sheet) I.push('ยังไม่ได้เลือก Background');
-  if (!st.levels.length) I.push('ยังไม่ได้เลือก Class ที่ Level 1');
+  if (!st.levels.length) I.push('ยังไม่ได้เพิ่ม Level 1');
+  st.levels.forEach((l, i) => { if (!l.cls) I.push(`Level ${i + 1}: ยังไม่ได้เลือก Class`); });
   const sp = out.race?._camp;
   if (sp?.chooseVersion && !st.species.version && !sp.options.length) I.push(`Species ${sp.display}: ยังไม่ได้เลือกสาย`);
   if (out.race) {

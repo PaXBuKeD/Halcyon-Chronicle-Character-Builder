@@ -93,11 +93,14 @@ function sidebar(d) {
 // ---------- 1. basics & abilities ----------
 function basics(d) {
   const method = st.abilityMethod;
+  const costNow = R.ABIL.reduce((a, k) => a + (R.POINT_BUY_COST[st.base[k]] ?? 0), 0);
   const rows = R.ABIL.map((a) => {
     const t = d.ab[a];
+    const v = +st.base[a];
+    const canUp = v < 15 && costNow - (R.POINT_BUY_COST[v] ?? 0) + (R.POINT_BUY_COST[v + 1] ?? 99) <= 27;
     const input = method === 'pointbuy'
-      ? sel(`base.${a}`, Object.keys(R.POINT_BUY_COST).map((n) => [n, `${n} (${R.POINT_BUY_COST[n]} แต้ม)`]), st.base[a], '-')
-      : method === 'array' ? sel(`base.${a}`, R.STANDARD_ARRAY.map(String), st.base[a], '-')
+      ? `<span class="pb">${btn('−', 'pb', `data-ab="${a}" data-d="-1" ${v <= 8 ? 'disabled' : ''}`)}<b class="pbv">${v}</b>${btn('+', 'pb', `data-ab="${a}" data-d="1" ${canUp ? '' : 'disabled'}`)}<span class="muted">${R.POINT_BUY_COST[v] ?? '?'} แต้ม</span></span>`
+      : method === 'array' ? sel(`base.${a}`, R.STANDARD_ARRAY.filter((n) => +st.base[a] === n || R.STANDARD_ARRAY.filter((x) => x === n).length > R.ABIL.filter((k) => +st.base[k] === n).length).map(String), st.base[a], '-')
         : `<input type="number" min="3" max="20" data-path="base.${a}" value="${st.base[a]}">`;
     return `<tr><td><b>${R.ABIL_FULL[a]}</b></td><td>${input}</td><td>${t.bg ? '+' + t.bg : ''}</td><td>${t.asi ? '+' + t.asi : ''}</td><td>${t.feat ? '+' + t.feat : ''}</td><td class="big">${t.total}</td><td>${R.fmt(t.mod)}</td></tr>`;
   }).join('');
@@ -110,7 +113,7 @@ function basics(d) {
   </section>
   <section><h2>Ability Score</h2>
     <div class="row">${['pointbuy', 'array'].map((m) => `<label class="radio"><input type="radio" name="am" data-path="abilityMethod" value="${m}" ${method === m ? 'checked' : ''}> ${m === 'pointbuy' ? 'Point Buy (27 แต้ม)' : 'Standard Array (15, 14, 13, 12, 10, 8)'}</label>`).join('')}</div>
-    ${method === 'pointbuy' ? `<p>ใช้ไป <b>${cost}</b>/27 แต้ม</p>` : ''}
+    ${method === 'pointbuy' ? `<p>ใช้ไป <b>${cost}</b>/27 แต้ม · เหลือ <b class="${27 - cost ? 'warn' : 'ok'}">${27 - cost}</b> แต้ม <span class="muted">(ค่า 8–15)</span></p>` : ''}
     <table class="tbl"><tr><th></th><th>ค่าเริ่มต้น</th><th>Background</th><th>ASI</th><th>Feat</th><th>รวม</th><th>Mod</th></tr>${rows}</table>
     <p class="muted">Species ไม่ให้ค่า Ability Score เพิ่ม (กฎแคมเปญ) ค่าที่เพิ่มจาก Background เลือกในหน้า Background ค่าไหนเกิน 20 ไม่ได้</p>
   </section>`;
@@ -257,7 +260,11 @@ function grantsUI(d, filter) {
 // ---------- 4. levels ----------
 function levels(d) {
   let h = '<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level 5</p>';
-  d.levelRows.forEach((row) => { h += levelCard(d, row); });
+  st.levels.forEach((lv, i) => {
+    const row = d.levelRows.find((r) => r.index === i);
+    if (row) h += levelCard(d, row);
+    else h += `<div class="card"><div class="cardhead"><b>Level ${i + 1}</b> ${sel(`levels.${i}.cls`, db.campaign.classes.map((c) => c.name), lv.cls, '— เลือก Class —')} <span class="warn">เลือก Class ที่จะได้ Level นี้</span></div></div>`;
+  });
   if (st.levels.length < CONFIG.maxLevel) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
   if (st.levels.length) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
   return h + '</section>';
@@ -538,6 +545,14 @@ function onClick(ev) {
       onDone: (ids) => update((s) => { s.grants = s.grants || {}; s.grants[g.id] = ids; }),
     });
   }
+  if (a === 'pb') {
+    const ab = b.dataset.ab; const dd = +b.dataset.d;
+    update((s) => {
+      const v = +s.base[ab] + dd;
+      const cost = R.ABIL.reduce((t, k) => t + (R.POINT_BUY_COST[k === ab ? v : s.base[k]] ?? 99), 0);
+      if (v >= 8 && v <= 15 && cost <= 27) s.base[ab] = v;
+    });
+  }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'copyCode') { navigator.clipboard.writeText($('#code').value); b.textContent = '✔ คัดลอกแล้ว'; }
@@ -579,6 +594,7 @@ function onChange(ev) {
     update((s) => {
       setPath(s, p, v);
       if (p === 'background.asiMode') s.background.asi = {};
+      if (p === 'abilityMethod') s.base = v === 'array' ? { str: '', dex: '', con: '', int: '', wis: '', cha: '' } : { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
       if (p === 'species.option') {
         const sp = R.campSpecies(db, s.species.sheet);
         if (sp?.chooseVersion) { const vv = R.speciesVersions(db, sp).find((x) => norm(x._versionName).includes(norm(v.split(' ')[0]))); if (vv) s.species.version = vv._versionName; }
