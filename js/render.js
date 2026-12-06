@@ -92,6 +92,8 @@ export function entriesToText(entries) {
       return;
     }
     if (e.entry) out.push(tagsToText(e.entry));
+    const ref = e.optionalfeature || e.classFeature || e.subclassFeature;
+    if (ref) out.push('• ' + ref.split('|')[0]);
   };
   walk(entries);
   return out.join('\n\n');

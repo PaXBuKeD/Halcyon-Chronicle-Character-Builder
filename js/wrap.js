@@ -5,7 +5,7 @@ export const BOXES = {
   ideals: { px: 194, lines: 3, font: 'italic 8pt Georgia', cells: (i) => `AE${16 + i}` },
   bonds: { px: 194, lines: 3, font: 'italic 8pt Georgia', cells: (i) => `AE${20 + i}` },
   flaws: { px: 194, lines: 3, font: 'italic 8pt Georgia', cells: (i) => `AE${24 + i}` },
-  backstory: { px: 454, lines: 13, font: 'italic 8pt Georgia', cells: (i) => `R${166 + i}` },
+  backstory: { px: 454, lines: 13, font: 'italic 8pt Georgia', cells: (i) => `R${165 + i}` },
 };
 const SAFETY = 0.94; // Thai text falls back to another font on the sheet; keep a margin
 let ctx;

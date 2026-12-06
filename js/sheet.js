@@ -187,8 +187,9 @@ export function featureNotes(db, st, d) {
   for (const f of d.feats) if (f.data) add(f.data.name, f.data.entries, 'Feat');
   for (const o of d.optionals) for (const sheetName of o.chosen) {
     const opt = db.campaign.otherOptions.find((x) => x.sheet === sheetName);
-    const of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);
-    if (of) add(of.name, of.entries, opt.type);
+    let of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);
+    if (!opt && sheetName.startsWith(o.name + ': ')) of = db.optionalfeatures.find((x) => x.name === sheetName.slice(o.name.length + 2) && (x.featureType || []).some((f) => (o.featureType || []).includes(f)));
+    if (of) add(of.name, of.entries, opt?.type || o.name);
   }
   return out;
 }

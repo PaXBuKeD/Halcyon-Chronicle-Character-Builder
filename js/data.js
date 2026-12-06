@@ -184,6 +184,9 @@ function buildDb(raw, spellLookup, campaign) {
   db.classByKey = byKey(db.classes, clsKey);
   const subKey = (x) => `${key(x.name || x.shortName, x.source)}|${norm(x.className)}|${norm(x.classSource)}`;
   db.subclasses = (raw.subclass || []).map((s) => resolveCopy(s, raw.subclass, (x) => `${key(x.name, x.source)}|${norm(x.className)}|${norm(x.classSource)}`));
+  // data fix: College of Adventurers says the first talent comes at Bard 3 (the file lists 6 and 14 only)
+  for (const sc of db.subclasses) if (sc.shortName === 'Adventurers' && sc.source === 'GrimHollowPG24')
+    for (const p of sc.optionalfeatureProgression || []) if (p.name === 'Adventurer Talent' && !p.progression['3']) p.progression = { 3: 1, 6: 2, 14: 3 };
   const cfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${x.level}|${norm(x.source)}`;
   db.classFeature = byKey(raw.classFeature, cfKey);
   const scfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${norm(x.subclassShortName)}|${norm(x.subclassSource)}|${x.level}|${norm(x.source)}`;
@@ -205,13 +208,26 @@ function buildDb(raw, spellLookup, campaign) {
   db.getClassFeature = (ref) => {
     const s = typeof ref === 'string' ? ref : ref.classFeature;
     const [name, className, classSource, level, source] = s.split('|');
-    return db.classFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource)}|${level}|${norm(source || classSource)}`);
+    return db.classFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource || 'phb')}|${level}|${norm(source || classSource || 'phb')}`);
   };
   db.getSubclassFeature = (ref) => {
     const s = typeof ref === 'string' ? ref : ref.subclassFeature;
     const [name, className, classSource, scShort, scSource, level, source] = s.split('|');
-    return db.subclassFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource || 'phb')}|${norm(scShort)}|${norm(scSource)}|${level}|${norm(source || scSource)}`);
+    return db.subclassFeature.get(`${norm(name)}|${norm(className)}|${norm(classSource || 'phb')}|${norm(scShort)}|${norm(scSource || 'phb')}|${level}|${norm(source || scSource || 'phb')}`);
   };
+
+  // Some features only point to other features ("refSubclassFeature"), e.g. College of Adventurers ->
+  // Talented Adventurer / Party Planner. Put the pointed-to text in place so it shows on the web and in notes.
+  const expandRefs = (entries, depth) => (entries || []).map((e) => {
+    if (!e || typeof e !== 'object') return e;
+    if ((e.type === 'refSubclassFeature' || e.type === 'refClassFeature') && depth < 4) {
+      const f = e.type === 'refSubclassFeature' ? db.getSubclassFeature(e.subclassFeature) : db.getClassFeature(e.classFeature);
+      return f ? { type: 'entries', name: f.name, entries: expandRefs(f.entries, depth + 1) } : e;
+    }
+    if (Array.isArray(e.entries)) return { ...e, entries: expandRefs(e.entries, depth) };
+    return e;
+  });
+  for (const m of [db.classFeature, db.subclassFeature]) for (const f of m.values()) if (f.entries) f.entries = expandRefs(f.entries, 0);
 
   buildSpells(db, raw, spellLookup, campaign);
   return db;

@@ -613,7 +613,10 @@ function onClick(ev) {
     const i = +b.dataset.i; const name = b.dataset.name; const count = +b.dataset.count;
     const fts = (b.dataset.ft || '').split(',').filter(Boolean); const pt = b.dataset.pt;
     const takenElsewhere = new Set(d.optionals.flatMap((o) => o.chosen).filter((x) => !(st.levels[i].options?.[name] || []).includes(x)));
-    const opts = db.campaign.otherOptions.filter((o) => (pt ? o.type === pt : (o.featureType || []).some((f) => fts.some((x) => f === x || f.startsWith(x.split(':')[0]))) || (!o.featureType && fts.includes('EI') && o.type === 'Invocation')));
+    let opts = db.campaign.otherOptions.filter((o) => (pt ? o.type === pt : (o.featureType || []).some((f) => fts.some((x) => f === x || f.startsWith(x.split(':')[0]))) || (!o.featureType && fts.includes('EI') && o.type === 'Invocation')));
+    // not in the sheet menu (e.g. Adventurer Talent): take them from the data; the sheet accepts "Type: Name"
+    if (!opts.length && !pt) opts = db.optionalfeatures.filter((x) => (x.featureType || []).some((f) => fts.includes(f)))
+      .map((x) => ({ sheet: `${name}: ${x.name}`, name: x.name, source: x.source, type: name }));
     openPicker({
       title: name, multi: true, max: count, selected: st.levels[i].options?.[name] || [],
       items: opts.map((o) => {
