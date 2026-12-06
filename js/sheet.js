@@ -3,6 +3,7 @@ import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclas
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
+import { findItem } from './equip.js';
 import { magicItemOf, START5 } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
@@ -51,11 +52,12 @@ export function buildSheetPayload(db, st, d, equip) {
   for (const f of d.feats) if (f.choices?.ability && f.data?.ability?.some((x) => x.choose)) inc.push([f.choices.ability, f.data.ability.find((x) => x.choose).choose.amount || 1]);
   inc.slice(0, 10).forEach(([k, n], i) => { cfg[`C${35 + i}`] = ABIL_FULL[k]; cfg[`D${35 + i}`] = n; });
 
-  // skills (background skills tick themselves on the sheet)
+  // skills: the sheet ticks only the background's fixed skills itself (BG Info); a skill the player
+  // chose for the background (e.g. Cultist "Arcana + any one") has to be written like any other
   SKILLS.forEach((s, i) => {
     const x = d.skills[s.name];
     if (!x) return;
-    const onlyBg = x.from.every((f) => f === 'Background');
+    const onlyBg = x.keys.length > 0 && x.keys.every((k) => k === 'bg:fixed');
     if (x.exp) cfg[`C${52 + i}`] = 'Expertise';
     else if (!onlyBg) cfg[`C${52 + i}`] = 'Proficient';
   });
@@ -122,7 +124,13 @@ export function buildSheetPayload(db, st, d, equip) {
     }
     armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; });
     weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; });
-    items.slice(0, 74).forEach((it, i) => { inv[`I${3 + i}`] = it.qty; inv[`J${3 + i}`] = it.name; });
+    // Inventory: qty I, name J, cost R (per item), weight U (per item, lb). Packs are unpacked into what they hold
+    // (as on the sheet's Unpack tab), so the sheet's weight and wealth totals come out right.
+    inventoryRows(db, items).slice(0, 74).forEach((r, i) => {
+      inv[`I${3 + i}`] = r.qty; inv[`J${3 + i}`] = r.name;
+      if (r.cost !== undefined) inv[`R${3 + i}`] = r.cost;
+      if (r.weight !== undefined) inv[`U${3 + i}`] = r.weight;
+    });
     inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
   }
   // Level 5 start: the sheet has no Downtime cell, so the 40 DT goes into a note on the GP cell
@@ -291,4 +299,34 @@ export function featureNotes(db, st, d) {
     if (of) add(of.name, of.entries, opt?.type || o.name);
   }
   return out;
+}
+
+// ---------- inventory rows: unpack packs, add cost and weight ----------
+// Cost as the sheet's [?] tab asks: plain number = gp, otherwise "5 sp" / "1 cp". Weight: plain number of lb.
+export function costText(cp) {
+  if (!cp) return undefined;
+  if (cp % 100 === 0) return cp / 100;
+  if (cp % 10 === 0) return `${cp / 10} sp`;
+  return `${cp} cp`;
+}
+const itemData = (db, it) => (it.src ? findItem(db, `${it.name}|${it.src}`) : null) || findItem(db, it.name);
+export function inventoryRows(db, items) {
+  const rows = []; const byName = new Map();
+  const push = (name, qty, data) => {
+    const k = norm(name);
+    if (byName.has(k)) { byName.get(k).qty += qty; return; }
+    const r = { name, qty, cost: costText(data?.value), weight: data?.weight || undefined };
+    byName.set(k, r); rows.push(r);
+  };
+  for (const it of items) {
+    const data = itemData(db, it);
+    if (data?.packContents?.length) {
+      for (const c of data.packContents) {
+        if (typeof c === 'string') { const x = findItem(db, c); push(x?.name || c.split('|')[0], it.qty, x); }
+        else if (c.item) { const x = findItem(db, c.item); push(c.displayName || x?.name || c.item.split('|')[0], (c.quantity || 1) * it.qty, x); }
+        else if (c.special) push(c.special, (c.quantity || 1) * it.qty, null);
+      }
+    } else push(it.name, it.qty, data);
+  }
+  return rows;
 }
