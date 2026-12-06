@@ -1,5 +1,5 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -77,29 +77,42 @@ export function buildSheetPayload(db, st, d, equip) {
   // spells
   const casters = d.spellcasting;
   if (casters.length) v.C91 = casters[0].listClass === casters[0].cls ? casters[0].cls : casters[0].cls;
+  // Spells a feature always gives (always prepared) go first in each block: feat/species ones, then class/subclass ones.
+  // On the sheet they are bold with a light grey fill, one style for every character (fits any colour theme).
+  const RANK = { darkgift: 0, feat: 1, species: 2, class: 3 };
   const byLevel = {};
-  const addSpell = (name, prepared) => {
+  const addSpell = (name, prepared, style) => {
     const s = db.spellByName.get(norm(name)); if (!s) return;
     byLevel[s.level] = byLevel[s.level] || new Map();
     const cur = byLevel[s.level].get(s.name);
-    byLevel[s.level].set(s.name, cur || prepared);
+    const st2 = !cur ? style : !cur.style ? style : !style ? cur.style : (RANK[style] < RANK[cur.style] ? style : cur.style);
+    byLevel[s.level].set(s.name, { prep: (cur?.prep || false) || prepared, style: st2 });
   };
-  for (const c of casters) {
-    c.chosen.cantrips.forEach((n) => addSpell(n, true));
-    c.chosen.prepared.forEach((n) => addSpell(n, true));
-    c.chosen.book.forEach((n) => addSpell(n, c.chosen.prepared.includes(n)));
-  }
   for (const g of d.grants) {
+    if (g.kind === 'expanded') continue;
     const book = d.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
-    for (const n of g.picked || []) addSpell(n, book && g.kind === 'known' ? book.chosen.prepared.includes(n) : true);
+    const style = g.owner === 'Feat' ? (g.category === 'DG' ? 'darkgift' : 'feat') : g.owner === 'Species' ? 'species' : 'class';
+    for (const n of g.picked || []) {
+      if (book && g.kind === 'known') addSpell(n, book.chosen.prepared.includes(n), null); // only written into the spellbook
+      else addSpell(n, true, style);
+    }
   }
+  for (const c of casters) {
+    c.chosen.cantrips.forEach((n) => addSpell(n, true, null));
+    c.chosen.prepared.forEach((n) => addSpell(n, true, null));
+    c.chosen.book.forEach((n) => addSpell(n, c.chosen.prepared.includes(n), null));
+  }
+  const styles = {};
   for (const [lvl, m] of Object.entries(byLevel)) {
     const blk = SPELL_BLOCKS[lvl]; if (!blk) continue;
     const cells = blk.cols.flatMap(([b, n]) => blk.rows.map((r) => [b + r, n + r]));
-    [...m.entries()].slice(0, cells.length).forEach(([name, prep], i) => {
+    const list = [...m.entries()].map(([name, x], i) => ({ name, ...x, i }))
+      .sort((a, b) => (a.style ? RANK[a.style] : 9) - (b.style ? RANK[b.style] : 9) || a.i - b.i);
+    list.slice(0, cells.length).forEach(({ name, prep, style }, i) => {
       const [bc, nc] = cells[i];
       v[nc] = name; v[bc] = +lvl === 0 ? 'c' : prep ? 1 : 0;
       const sp = db.spellByName.get(norm(name)); if (sp) notes[nc] = spellNote(sp);
+      if (style) { styles[bc] = 'always'; styles[nc] = 'always'; }
     });
   }
 
@@ -124,16 +137,23 @@ export function buildSheetPayload(db, st, d, equip) {
   Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
     .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
 
-  return { app: 'halcyon-builder', v: 3, featureNotes: featureNotes(db, st, d), cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes } };
+  return { app: 'halcyon-builder', v: 3, featureNotes: featureNotes(db, st, d), cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes }, styles: { 'v2.1': styles } };
 }
 
 export function sheetFeatName(db, f) {
   const lists = db.campaign.feats;
   for (const k of Object.keys(lists)) {
     const hit = lists[k].find((x) => x.name === f.name && (!f.source || x.source === f.source));
-    if (hit) return hit.sheet.replace(/^Fighting Style: /, 'Fighting Style: ');
+    if (hit) return hit.sheet + saveSuffix(db, f);
   }
-  return f.name;
+  return f.name + saveSuffix(db, f);
+}
+
+// Resilient: the sheet gives the saving throw from the ability in brackets, e.g. "Feat: Resilient (Constitution)"
+function saveSuffix(db, f) {
+  const fd = f.data || getFeat(db, f);
+  const ab = f.choices?.ability;
+  return fd?.savingThrowProficiencies?.some((x) => x.choose) && ab ? ` (${ABIL_FULL[ab]})` : '';
 }
 
 // Short text summary for the Discord ticket
@@ -184,7 +204,7 @@ export function featureNotes(db, st, d) {
     }
   }
   for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name) add(e.name, e.entries, d.race._camp?.display);
-  for (const f of d.feats) if (f.data) add(f.data.name, f.data.entries, 'Feat');
+  for (const f of d.feats) if (f.data) { const sa = featSpellAbility(f); add(f.data.name, f.data.entries, sa ? `Feat · ร่าย Spell ด้วย ${ABIL_FULL[sa]}` : 'Feat'); }
   for (const o of d.optionals) for (const sheetName of o.chosen) {
     const opt = db.campaign.otherOptions.find((x) => x.sheet === sheetName);
     let of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);

@@ -204,6 +204,24 @@ export function grantsFrom(additionalSpells, lvl, idPrefix, optionName) {
   return { options, grants };
 }
 
+// The additionalSpells option a feat uses (Magic Initiate has one per class list)
+function featSpellOpt(f) {
+  const opts = f.data?.additionalSpells || [];
+  const named = opts.filter((o) => o.name);
+  if (named.length <= 1) return opts[0];
+  return named.find((o) => [f.choices?.spellOption, f.variant].some((n) => n && norm(n).includes(norm(o.name).replace(/spells$/, '')))) || null;
+}
+// Abilities the player may pick to cast the feat's spells ({choose:[int,wis,cha]}), or null when fixed
+export function featSpellAbilityChoices(f) {
+  const a = featSpellOpt(f)?.ability;
+  return a && typeof a === 'object' && Array.isArray(a.choose) ? a.choose : null;
+}
+export function featSpellAbility(f) {
+  const a = featSpellOpt(f)?.ability;
+  if (typeof a === 'string' && a !== 'inherit') return a;
+  return f.choices?.spellAbility || null;
+}
+
 // ---------- derive everything ----------
 export function derive(db, st) {
   const out = { issues: [], level: st.levels.length, classOrder: [], classLevels: {}, levelRows: [], feats: [], spellcasting: [] };
@@ -295,6 +313,8 @@ export function derive(db, st) {
   // proficiencies
   const first = out.levelRows[0]?.cls;
   out.saves = new Set((first?.proficiency || []));
+  // feats that give a saving throw of the chosen ability (Resilient)
+  for (const f of out.feats) if (f.data?.savingThrowProficiencies?.some((x) => x.choose) && f.choices?.ability) out.saves.add(f.choices.ability);
   const armor = new Set(); const weapons = new Set(); const tools = new Set();
   const addProf = (sp) => {
     (sp?.armor || []).forEach((a) => armor.add(typeof a === 'string' ? a.replace(/\{@item ([^|}]+).*\}/, '$1') : a.proficiency || ''));
@@ -457,7 +477,8 @@ function deriveSpells(db, st, out) {
     if (!f.data?.additionalSpells) continue;
     const r = grantsFrom(f.data.additionalSpells, charLvl, `feat:${f.slot}`, f.choices?.spellOption || f.variant);
     f.spellOptions = r.options.length > 1 ? r.options : null;
-    r.grants.forEach((g) => grants.push({ ...g, owner: 'Feat', label: f.name, slot: f.slot }));
+    f.spellAbilityChoices = featSpellAbilityChoices(f);
+    r.grants.forEach((g) => grants.push({ ...g, owner: 'Feat', label: f.name, slot: f.slot, category: f.data.category }));
   }
   for (const c of out.classOrder) {
     const sc = out.subclasses[c];
@@ -518,6 +539,7 @@ function validate(db, st, out) {
   for (const f of out.feats) {
     const fd = f.data; if (!fd) continue;
     if (fd.ability?.some((x) => x.choose) && !f.choices?.ability) I.push(`${f.name}: ยังไม่ได้เลือก Ability ที่จะเพิ่ม`);
+    if (f.spellAbilityChoices && !f.choices?.spellAbility) I.push(`${f.name}: ยังไม่ได้เลือก Ability ที่ใช้ร่าย Spell`);
     const named = (fd.additionalSpells || []).filter((o) => o.name);
     if (named.length > 1 && !f.variant && !f.choices?.spellOption) I.push(`${f.name}: ยังไม่ได้เลือกรายชื่อ Spell`);
   }

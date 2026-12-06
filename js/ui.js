@@ -235,6 +235,8 @@ function featSubChoices(f, path, d, slot) {
   }
   const named = (fd.additionalSpells || []).filter((o) => o.name);
   if (named.length > 1 && !f.variant) h += `<label>รายชื่อ Spell ${sel(`${path}.spellOption`, named.map((o) => o.name), f.choices.spellOption)}</label>`;
+  const sa = R.featSpellAbilityChoices({ data: fd, choices: f.choices || {}, variant: f.variant });
+  if (sa) h += `<label>Ability ที่ใช้ร่าย Spell ของ Feat นี้ ${sel(`${path}.spellAbility`, sa.map((a) => [a, R.ABIL_FULL[a]]), f.choices.spellAbility)}</label>`;
   const dd = d || R.derive(db, st);
   h += grantsUI(dd, (g) => g.owner === 'Feat' && g.slot === slot);
   h += details(`อ่าน ${esc(fd.name)}`, renderEntries(fd.entries || []));
