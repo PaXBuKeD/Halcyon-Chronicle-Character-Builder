@@ -18,6 +18,13 @@ export const CONFIG = {
     'collection/Keith Baker; Frontiers of Eberron Quickstone.json',
     'collection/Kobold Press; Northlands Worldbook.json',
   ],
+  // Partner books the campaign uses only a few entries from: load just the listed arrays,
+  // so their items, species and spells do not show up in the pickers
+  homebrewPartial: [
+    { file: 'collection/Ghostfire Gaming; Vampire - The Masquerade - Bound by Blood.json', keep: ['feat'] },
+    { file: 'collection/Hit Point Press; Humblewood Tales.json', keep: ['optionalfeature'] },
+    { file: "collection/Loot Tavern; Heliana's Guide To Monster Hunting.json", keep: ['optionalfeature'] },
+  ],
   classFiles: ['artificer', 'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue',
     'sorcerer', 'warlock', 'wizard'],
   // Sources inside the loaded files that the campaign never uses

@@ -147,6 +147,8 @@ export async function loadAll(campaign, onProgress) {
     'generated/gendata-spell-source-lookup.json', 'spells/index.json'].forEach((f) => add(B + f));
   CONFIG.classFiles.forEach((c) => add(`${B}class/class-${c}.json`));
   CONFIG.homebrewFiles.forEach((f) => add(CONFIG.homebrewBase + f));
+  const partial = new Map((CONFIG.homebrewPartial || []).map((p) => [CONFIG.homebrewBase + p.file, p.keep]));
+  partial.forEach((_, u) => add(u));
 
   let done = 0;
   const total = jobs.length + 25;
@@ -161,7 +163,11 @@ export async function loadAll(campaign, onProgress) {
 
   const raw = {};
   const push = (d) => { for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) (raw[k] = raw[k] || []).push(...v); };
-  for (const [u, d] of Object.entries(files)) if (!u.endsWith('index.json') && !u.includes('gendata')) push(d);
+  for (const [u, d] of Object.entries(files)) {
+    if (u.endsWith('index.json') || u.includes('gendata')) continue;
+    const keep = partial.get(u);
+    push(keep ? Object.fromEntries(keep.filter((k) => d[k]).map((k) => [k, d[k]])) : d);
+  }
   spellFiles.forEach(push);
   const ignore = new Set(CONFIG.ignoreSources);
   for (const k of Object.keys(raw)) raw[k] = raw[k].filter((x) => !ignore.has(x.source));
@@ -258,14 +264,19 @@ function buildSpells(db, raw, lookup, campaign) {
   }
 }
 
-// Parse a 5eTools spell filter like "level=0;1;2|class=Wizard|school=N"
+// Parse a 5eTools spell filter like "level=0;1;2|class=Wizard|school=N" (values may be ';' or ',' lists).
+// Keys understood: level, class, school, subschool, damageType, components & miscellaneous (ritual)
+export const SPELL_FILTER_KEYS = ['level', 'class', 'school', 'subschool', 'damagetype', 'damage type', 'components & miscellaneous'];
 export function spellFilter(db, filter) {
-  const parts = Object.fromEntries(filter.split('|').map((p) => { const [k, v] = p.split('='); return [k.trim().toLowerCase(), (v || '').split(';').map((x) => x.trim())]; }));
+  const parts = Object.fromEntries(filter.split('|').map((p) => { const [k, v] = p.split('='); return [k.trim().toLowerCase(), (v || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)]; }));
+  const dmg = parts.damagetype || parts['damage type'];
   return db.spells.filter((s) => {
     if (parts.level && !parts.level.map(Number).includes(s.level)) return false;
     if (parts.class && !parts.class.some((c) => s._classes.has(c) || [...s._classes].some((x) => norm(x) === norm(c)))) return false;
     if (parts.school && !parts.school.map((x) => x.toUpperCase()[0]).includes(s.school)) return false;
-    if (parts['components & miscellaneous']?.includes('ritual') && !s.meta?.ritual) return false;
+    if (parts['components & miscellaneous']?.map(norm).includes('ritual') && !s.meta?.ritual) return false;
+    if (dmg && !dmg.some((t) => (s.damageInflict || []).map(norm).includes(norm(t)))) return false;
+    if (parts.subschool && !parts.subschool.some((t) => (s.subschools || []).map(norm).includes(norm(t)))) return false;
     return true;
   });
 }

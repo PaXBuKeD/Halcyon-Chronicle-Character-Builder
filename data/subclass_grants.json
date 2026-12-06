@@ -1,0 +1,843 @@
+{
+ "Artificer|Alchemist": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Alchemist's Supplies",
+    "Herbalism Kit"
+   ]
+  }
+ },
+ "Artificer|Armorer": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Smith's Tools"
+   ]
+  }
+ },
+ "Artificer|Artillerist": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Woodcarver's Tools"
+   ]
+  }
+ },
+ "Artificer|Battle Smith": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Smith's Tools"
+   ]
+  }
+ },
+ "Artificer|Cartographer": {
+  "notes": "ถ้าถนัด Tool ข้างต้นอยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Calligrapher's Supplies",
+    "Cartographer's Tools"
+   ],
+   "from": []
+  }
+ },
+ "Artificer|Forge Adept": {
+  "notes": "ถ้าถนัด Smith's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "proficiencies": [
+   "Martial weapons"
+  ],
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Smith's Tools"
+   ],
+   "from": []
+  }
+ },
+ "Artificer|Maverick": {
+  "notes": "ถ้าถนัด Tinker's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM) · เลือก Cantrip 1 อย่างจาก Artificer/Cleric/Wizard (ใช้ INT) · เตรียม Spell เพิ่มเท่ากับ Proficiency Bonus จาก Artificer/Cleric/Wizard · Arcane Prototype 1 ชิ้น (L3) / 2 ชิ้น (L5)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Tinker's Tools"
+   ],
+   "from": []
+  }
+ },
+ "Artificer|Reanimator": {
+  "notes": "ถ้าถนัด Alchemist's Supplies อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Alchemist's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Barbarian|Demonshard": {
+  "languages": {
+   "choose": 1,
+   "fixed": []
+  },
+  "notes": "Demontongue: เลือกภาษา Abyssal หรือ Infernal"
+ },
+ "Barbarian|Experiment": {
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Alchemist's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Barbarian|Fractured": {
+  "notes": "Mask of Civility: เลือกระหว่างความถนัด Artisan's Tools 1 อย่าง หรือภาษา 1 ภาษา (ใส่ในชีทเอง)",
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Arcana",
+    "History",
+    "Investigation",
+    "Medicine",
+    "Nature",
+    "Persuasion",
+    "Religion"
+   ]
+  }
+ },
+ "Barbarian|Giant": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Giant"
+   ]
+  },
+  "notes": "ได้ภาษา Giant (ถ้ารู้อยู่แล้วเลือกภาษาอื่นแทน แจ้ง DM) · Cantrip ใช้ Wisdom"
+ },
+ "Barbarian|Glacier": {
+  "notes": "Frosted Flesh: ไม่ใส่เกราะได้ AC +1 (แก้ AC ในชีทเอง) · Resistance ต่อ Cold"
+ },
+ "Bard|Adventurers": {
+  "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (ดูตัวเลือกในหนังสือและจดในชีทเอง)"
+ },
+ "Bard|Dirge Singer": {
+  "notes": "ถ้าถนัด History หรือ Performance อยู่แล้ว ได้ Expertise ในสกิลนั้นแทน (แก้ในชีทเอง)",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "History",
+    "Performance"
+   ],
+   "from": "any"
+  }
+ },
+ "Bard|Fools": {
+  "notes": "ถ้ารู้ Vicious Mockery อยู่แล้ว เลือก Bard Cantrip อื่นแทน 1 อย่าง"
+ },
+ "Bard|Lore": {
+  "skills": {
+   "choose": 3,
+   "fixed": [],
+   "from": "any"
+  }
+ },
+ "Bard|Masks": {
+  "notes": "Persona Masks: เลือก 3 หน้ากากตอน L3 (เปลี่ยนได้ทุก Long Rest จดในชีทเอง)"
+ },
+ "Bard|Moon": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Druidic"
+   ]
+  },
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Animal Handling",
+    "Insight",
+    "Medicine",
+    "Nature",
+    "Perception",
+    "Survival"
+   ]
+  }
+ },
+ "Bard|Requiems": {
+  "notes": "Chilling Melody: ได้ Necromancy Cantrip 2 อย่าง (นับเป็น Bard spell) ถ้าเลือกจากเล่มอื่นให้ใส่ในช่อง Spell จากเล่มอื่นแทน"
+ },
+ "Bard|Skald": {
+  "notes": "ถ้ารู้ Vicious Mockery อยู่แล้ว เลือก Cantrip อื่นแทน 1 อย่าง · ได้ Weapon Mastery 1 ชิ้น (เปลี่ยนได้ทุก Long Rest จดในชีทเอง)",
+  "proficiencies": [
+   "Medium armor",
+   "Shields",
+   "Martial weapons"
+  ]
+ },
+ "Bard|Spirits": {
+  "notes": "ได้ Playing Cards 1 ชุด (ใส่ใน Inventory เอง) ใช้เป็น Spellcasting Focus ได้",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Playing Cards"
+   ],
+   "from": []
+  }
+ },
+ "Bard|Swords": {
+  "notes": "Fighting Style เลือก Dueling หรือ Two-Weapon Fighting เท่านั้น (ใส่ในชีทเอง)",
+  "proficiencies": [
+   "Medium Armor",
+   "Scimitar"
+  ]
+ },
+ "Bard|Wands": {
+  "notes": "Bonus Cantrip: Cantrip จากลิสต์ Sorcerer 1 อย่าง นับเป็น Bard cantrip (แนะนำ Fire Bolt)"
+ },
+ "Cleric|Arcana": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Arcana",
+    "History",
+    "Insight",
+    "Medicine",
+    "Persuasion",
+    "Religion"
+   ]
+  }
+ },
+ "Cleric|Forge": {
+  "proficiencies": [
+   "Heavy Armor"
+  ],
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Smith's Tools"
+   ],
+   "from": []
+  }
+ },
+ "Cleric|Harvest": {
+  "notes": "ได้ Herbalism Kit 1 ชุด (ใส่ใน Inventory เอง)",
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Nature",
+    "Survival"
+   ]
+  },
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Herbalism Kit"
+   ],
+   "from": []
+  }
+ },
+ "Cleric|Knowledge": {
+  "skills": {
+   "choose": 2,
+   "expertise": true,
+   "fixed": [],
+   "from": [
+    "Arcana",
+    "History",
+    "Nature",
+    "Religion"
+   ]
+  },
+  "tools": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "artisan"
+   ]
+  }
+ },
+ "Cleric|Nature": {
+  "proficiencies": [
+   "Heavy Armor"
+  ],
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Animal Handling",
+    "Nature",
+    "Survival"
+   ]
+  }
+ },
+ "Cleric|Order": {
+  "proficiencies": [
+   "Heavy Armor"
+  ],
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Intimidation",
+    "Persuasion"
+   ]
+  }
+ },
+ "Cleric|Peace": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Insight",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Cleric|Tempest": {
+  "proficiencies": [
+   "Heavy Armor",
+   "Martial Weapons"
+  ]
+ },
+ "Cleric|Twilight": {
+  "proficiencies": [
+   "Heavy Armor",
+   "Martial Weapons"
+  ]
+ },
+ "Druid|Entropy": {
+  "notes": "Catastrophic Power (Weapon Mastery): เลือกใช้ Weapon Mastery 1 ชิ้นได้เมื่อเลือก option นี้หลังพัก"
+ },
+ "Druid|Shepherd": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Sylvan"
+   ]
+  }
+ },
+ "Fighter|Arcane Archer": {
+  "notes": "Cantrip ใช้ Intelligence · ถ้าถนัด Arcana หรือ Nature อยู่แล้ว ได้สกิลอื่นจากลิสต์ Fighter แทน (แจ้ง DM) · เลือก Arcane Shot 2 อย่าง (จดในชีทเอง)",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Arcana",
+    "Nature"
+   ],
+   "from": "any"
+  }
+ },
+ "Fighter|Banneret": {
+  "languages": {
+   "choose": 1,
+   "fixed": []
+  },
+  "notes": "ร่าย Comprehend Languages ได้แบบ Ritual เท่านั้น (ใช้ Charisma)",
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Insight",
+    "Intimidation",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Fighter|Battle Master": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": "class"
+  },
+  "tools": {
+   "choose": 1,
+   "fixed": []
+  }
+ },
+ "Fighter|Blood Hound": {
+  "notes": "Blood Strike: เลือก 3 options ตอน L3 และเพิ่มอีก 1 ตอน L5 (จดในชีทเอง)"
+ },
+ "Fighter|Cavalier": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Animal Handling",
+    "History",
+    "Insight",
+    "Performance",
+    "Persuasion"
+   ],
+   "orLanguage": true
+  }
+ },
+ "Fighter|Couatl Herald": {
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Insight",
+    "Persuasion"
+   ],
+   "from": "any"
+  }
+ },
+ "Fighter|Living Crucible": {
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง) และได้ Expertise กับ Alchemist's Supplies · เลือก Compound 3 อย่างตอน L3",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Alchemist's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Fighter|Nightwatcher": {
+  "notes": "Skilled Guardian: ได้ Expertise 1 สกิลจากสกิลที่ถนัด (ตั้ง Expertise ในชีทเอง) · Darkvision 60 ft (หรือ +60 ft)",
+  "skills": {
+   "choose": 2,
+   "fixed": [],
+   "from": [
+    "Deception",
+    "History",
+    "Insight",
+    "Intimidation",
+    "Investigation",
+    "Perception",
+    "Stealth"
+   ]
+  }
+ },
+ "Fighter|Rune Knight": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Giant"
+   ]
+  },
+  "notes": "เลือก Rune 2 แบบจาก Cloud, Fire, Frost, Stone (ใส่ในชีทเอง)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Smith's Tools"
+   ],
+   "from": []
+  }
+ },
+ "Fighter|Samurai": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "History",
+    "Insight",
+    "Performance",
+    "Persuasion"
+   ],
+   "orLanguage": true
+  }
+ },
+ "Monk|Ascendant Dragon": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Draconic"
+   ]
+  },
+  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (ถ้าอยากเปลี่ยน แจ้ง DM)"
+ },
+ "Monk|Kensei": {
+  "notes": "Kensei Weapons: เลือกอาวุธ 2 ชนิด (ระยะประชิด 1 ระยะไกล 1 ไม่มี Heavy/Special, Longbow ได้) ได้ความถนัดและนับเป็น Monk Weapon (ใส่ในชีทเอง)",
+  "proficiencies": [
+   "Kensei weapons (choice: 1 melee + 1 ranged)"
+  ],
+  "tools": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Calligrapher's Supplies",
+    "Painter's Supplies"
+   ]
+  }
+ },
+ "Monk|Leaden Crown": {
+  "notes": "Psionic Prowess: ร่าย Detect Evil and Good / Protection from Evil and Good (1 Focus) และ Hold Person / Levitate / Shatter (2 Focus) ด้วย Wisdom"
+ },
+ "Monk|Mercy": {
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Insight",
+    "Medicine"
+   ],
+   "from": "any"
+  },
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Herbalism Kit"
+   ]
+  }
+ },
+ "Monk|Mystic Arts": {
+  "notes": "ร่ายเวทจากลิสต์ Sorcerer ด้วย Wisdom (ช่อง Spellcasting Ability ในชีทต้องเป็น WIS)"
+ },
+ "Monk|Mystic Brews": {
+  "notes": "ถ้าถนัด Performance อยู่แล้ว ได้สกิลอื่นจากลิสต์ Monk แทน (แจ้ง DM)",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Performance"
+   ],
+   "from": "any"
+  },
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Brewer's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Monk|Pestilent Haze": {
+  "notes": "Vermin Kinship: ร่าย Animal Messenger ได้ฟรี 1 ครั้ง/Long Rest (ใช้ Wisdom, เฉพาะ Tiny Beast ที่เป็น vermin)"
+ },
+ "Monk|Pride": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Deception",
+    "Intimidation",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Paladin|Noble Genies": {
+  "notes": "ไม่ใส่เกราะ AC = 10 + DEX + CHA (ถือโล่ได้) ต้องแก้ AC ในชีทเอง",
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Acrobatics",
+    "Intimidation",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Ranger|Drakewarden": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Draconic"
+   ]
+  },
+  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (ถ้าอยากเปลี่ยน แจ้ง DM)"
+ },
+ "Ranger|Fey Wanderer": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Deception",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Ranger|Green Reaper": {
+  "notes": "ได้ Poisoner's Kit 1 ชุด (ใส่ใน Inventory เอง) และได้ Expertise กับ Poisoner's Kit",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Poisoner's Kit"
+   ],
+   "from": []
+  }
+ },
+ "Ranger|Primordial Archer": {
+  "notes": "ได้ Herbalism Kit 1 ชุด (ใส่ใน Inventory เอง)",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Herbalism Kit"
+   ],
+   "from": []
+  }
+ },
+ "Ranger|Torturer Conclave": {
+  "expertise": [
+   "Insight"
+  ],
+  "notes": "ได้ Expertise กับ Torture Tools ด้วย",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Insight"
+   ],
+   "from": "any"
+  },
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Torture Tools"
+   ],
+   "from": []
+  }
+ },
+ "Rogue|Arachnoid Stalker": {
+  "notes": "Webbing: ร่าย Web (5-foot Cube, 1 นาที, DC 8 + DEX + PB) ได้ฟรี 2 ครั้ง/Long Rest (คืน 1 ครั้งเมื่อ Short Rest)"
+ },
+ "Rogue|Assassin": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Disguise Kit",
+    "Poisoner's Kit"
+   ]
+  }
+ },
+ "Rogue|Blade of Radiance": {
+  "proficiencies": [
+   "Medium armor",
+   "Martial weapons"
+  ]
+ },
+ "Rogue|Mastermind": {
+  "languages": {
+   "choose": 2,
+   "fixed": []
+  },
+  "tools": {
+   "choose": 1,
+   "fixed": [
+    "Disguise Kit",
+    "Forgery Kit"
+   ],
+   "from": [
+    "gaming"
+   ]
+  }
+ },
+ "Rogue|Misfortune Bringer": {
+  "notes": "Misfortunist: เลือก Misfortune 2 อย่างตอน L3 (จดในชีทเอง)"
+ },
+ "Rogue|Phantom": {
+  "notes": "Whispers of the Dead: สกิลหรือ Tool ที่ได้หลังพัก เปลี่ยนได้ ไม่ต้องลงชีทตอนสร้าง"
+ },
+ "Rogue|Runetagger": {
+  "notes": "Impressionist: ได้ Expertise กับ Calligrapher's Supplies และ Painter's Supplies",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Calligrapher's Supplies",
+    "Painter's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Rogue|Sanguine Thief": {
+  "notes": "ร่ายเวทจากลิสต์ Wizard + Sangromancy ด้วย Intelligence (1/3 Caster: L3 = 3 Cantrips / 3 Prepared, L5 = 3 Cantrips / 4 Prepared) ถ้าเลือก Spell สาย Sangromancy ให้เพิ่มในช่อง Spell จากเล่มอื่น"
+ },
+ "Rogue|Scion of the Three": {
+  "notes": "Cantrip ตามเทพที่เลือก (Bane = Minor Illusion, Bhaal = Blade Ward, Myrkul = Chill Touch) ใช้ Intelligence เปลี่ยนได้ทุก Long Rest"
+ },
+ "Rogue|Scout": {
+  "expertise": [
+   "Nature",
+   "Survival"
+  ],
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Nature",
+    "Survival"
+   ],
+   "from": "any"
+  }
+ },
+ "Rogue|Sinner": {
+  "notes": "Parlor Trick: Cantrip ใช้ Charisma · Mysterious Presence เป็น Cantrip จาก Crooked Moon",
+  "tools": {
+   "choose": 2,
+   "fixed": [],
+   "from": [
+    "gaming"
+   ]
+  }
+ },
+ "Sorcerer|Apocalypse": {
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Calligrapher's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Sorcerer|Divine Soul": {
+  "notes": "เลือก Affinity 1 แบบ: Good = Cure Wounds, Evil = Inflict Wounds, Law = Bless, Chaos = Bane, Neutrality = Protection from Evil and Good"
+ },
+ "Sorcerer|Frost": {
+  "notes": "Frozen Body: Max HP +3 ตอน L3 และ +1 ทุกเลเวล Sorcerer (L5 รวม +5 HP ต้องแก้ HP ในชีทเอง)"
+ },
+ "Sorcerer|Haunted": {
+  "notes": "Phantom Companion: ร่าย Find Familiar เป็น Magic action ฟรี (ร่าง Specter)"
+ },
+ "Sorcerer|Heroic": {
+  "proficiencies": [
+   "Light armor",
+   "Medium armor",
+   "Shields",
+   "Martial weapons"
+  ]
+ },
+ "Sorcerer|Spirit Caller": {
+  "notes": "Occult Expertise: ใช้ CHA แทน INT สำหรับ Arcana และ Religion ได้ถ้าสูงกว่า",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Arcana",
+    "Religion"
+   ],
+   "from": "any"
+  }
+ },
+ "Sorcerer|Storm": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Primordial"
+   ]
+  }
+ },
+ "Sorcerer|Wretched Bloodline": {
+  "notes": "Blood Ties: ร่าย Detect Evil and Good ฟรี 1 ครั้ง/Short หรือ Long Rest · Wretched Curse: ถ้าเลือก Hulking จะได้ Max HP +1 ต่อเลเวล Sorcerer (แก้ HP ในชีทเอง)"
+ },
+ "Warlock|Coven": {
+  "notes": "Hag's Eye: ได้ Hag's Eye ใช้เป็น Arcane Focus และร่าย Hex ฟรีเท่ากับ CHA mod ครั้ง/Long Rest"
+ },
+ "Warlock|First Vampire": {
+  "notes": "Conjure Animals เรียกได้เฉพาะค้างคาว หนู หรือหมาป่า · Darkvision 60 ft (หรือ +60 ft)"
+ },
+ "Warlock|Genie": {
+  "notes": "เลือกชนิดจินนี่ แล้วเลือกได้เฉพาะ Spell ของชนิดนั้น: Dao = Sanctuary, Spike Growth, Meld into Stone · Djinni = Thunderwave, Gust of Wind, Wind Wall · Efreeti = Burning Hands, Scorching Ray, Fireball · Marid = Fog Cloud, Blur, Sleet Storm"
+ },
+ "Warlock|Hexblade": {
+  "proficiencies": [
+   "Medium Armor",
+   "Shields",
+   "Martial Weapons"
+  ]
+ },
+ "Warlock|Trickster": {
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Sleight of Hand"
+   ],
+   "from": "any"
+  }
+ },
+ "Wizard|Bladesinger": {
+  "proficiencies": [
+   "Melee Martial weapons ที่ไม่มี Two-Handed หรือ Heavy"
+  ],
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Acrobatics",
+    "Athletics",
+    "Performance",
+    "Persuasion"
+   ]
+  }
+ },
+ "Wizard|Daemonologist": {
+  "notes": "Stolen Secrets: ได้ Eldritch Invocation 1 อย่างตอน L3 (ใช้ INT แทน CHA และใช้เลเวล Wizard แทนเงื่อนไขเลเวล Warlock จดในชีทเอง)"
+ },
+ "Wizard|Enchanter": {
+  "skills": {
+   "choose": 1,
+   "fixed": [],
+   "from": [
+    "Deception",
+    "Intimidation",
+    "Persuasion"
+   ]
+  }
+ },
+ "Wizard|Magic Missile Mage": {
+  "notes": "Magic Missile Savant: ได้ Magic Missile ลงตำราฟรี และร่ายฟรีเท่ากับ INT mod ครั้ง/Long Rest (คืน 1 ครั้งเมื่อ Short Rest)"
+ },
+ "Wizard|Materializer": {
+  "notes": "ถ้ารู้ Mending อยู่แล้ว เลือก Wizard Cantrip อื่นแทน 1 อย่าง · Artisan's Tools 3 อย่างเปลี่ยนได้ 1 อย่างทุก Long Rest",
+  "tools": {
+   "choose": 3,
+   "fixed": [],
+   "from": [
+    "artisan"
+   ]
+  }
+ },
+ "Wizard|Occultist": {
+  "languages": {
+   "choose": 0,
+   "fixed": [
+    "Deep Speech"
+   ]
+  },
+  "notes": "Forbidden Knowledge: เรียน Deep Speech หรือภาษาอื่นใดก็ได้ · เลือก Spell Level 1 จากลิสต์ Warlock 1 บท เตรียมไว้ตลอด เปลี่ยนได้ทุก Long Rest (จดในชีทเอง)"
+ },
+ "Wizard|Osteomancer": {
+  "notes": "Anatomical Expert: Medicine และ Survival บวก INT mod (ขั้นต่ำ +1) และได้ Expertise เมื่อเกี่ยวกับสิ่งมีชีวิตที่มีโครงกระดูก",
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Medicine"
+   ],
+   "from": "any"
+  }
+ },
+ "Wizard|Philosopher": {
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง ใช้เป็น Arcane Focus ได้) · Dissolution เป็น Cantrip จาก Crooked Moon",
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Alchemist's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Wizard|Plague Doctor": {
+  "skills": {
+   "choose": 0,
+   "fixed": [
+    "Medicine"
+   ],
+   "from": "any"
+  },
+  "tools": {
+   "choose": 0,
+   "fixed": [
+    "Herbalism Kit",
+    "Alchemist's Supplies"
+   ],
+   "from": []
+  }
+ },
+ "Wizard|Sangromancer": {
+  "notes": "Sangromancy Savant: Spell ฟรีลงตำราต้องเป็นสาย Sangromancy จาก Grim Hollow (เพิ่มในช่อง Spell จากเล่มอื่น)"
+ }
+}

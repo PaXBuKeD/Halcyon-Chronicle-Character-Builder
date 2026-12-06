@@ -3,8 +3,9 @@ import { CONFIG } from './config.js';
 import { norm, key, spellFilter } from './data.js';
 import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
-import { equipmentOptions, itemsOfType, money, nonCoreItems } from './equip.js';
-import { buildSheetPayload, summaryText, classString } from './sheet.js';
+import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
+import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
+import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
@@ -96,8 +97,9 @@ function sidebar(d) {
   ${details('AC', d.acOptions.map((o) => `<div>${esc(o.label)}: <b>${o.ac}</b></div>`).join('') + '<p class="muted">เกราะที่สวมดูในหน้าอุปกรณ์ Sheet จะคิด AC จากเกราะที่เลือกในช่อง Equipped Items</p>')}
   ${sk ? details(`Skill (${Object.keys(d.skills).length})`, `<ul>${sk}</ul>`) : ''}
   ${spells ? details('Spell', `<ul>${spells}</ul>${slots ? `<p>Spell Slot: ${slots}</p>` : ''}${d.pact ? `<p>Pact Slot: ${d.pact.count} ช่อง Lv${d.pact.level}</p>` : ''}${always ? `<p><b>Spell จาก Species/Feat/Subclass</b><br>${always}</p>` : ''}`, true) : ''}
-  ${d.feats.length ? details(`Feat (${d.feats.length})`, `<ul>${d.feats.map((f) => `<li>${esc(f.name)}${star(f.name)} <span class="muted">(${esc(f.from)})</span></li>`).join('')}</ul>`) : ''}
-  <div class="issues ${d.issues.length ? '' : 'ok'}">${d.issues.length ? `<b>ยังไม่ครบ ${d.issues.length} ข้อ</b><ul>${d.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '✔ เลือกครบแล้ว'}</div>`;
+  ${d.feats.length ? details(`Feat (${d.feats.length})`, `<ul>${d.feats.map((f) => `<li>${esc(featLabel(f))}${star(f.name)} <span class="muted">(${esc(f.from)})</span></li>`).join('')}</ul>`) : ''}
+  <div class="issues ${d.issues.length ? '' : 'ok'}">${d.issues.length ? `<b>ยังไม่ครบ ${d.issues.length} ข้อ</b><ul>${d.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '✔ เลือกครบแล้ว'}</div>
+  ${d.warnings.length ? `<div class="issues"><b>DM ตรวจ ${d.warnings.length} ข้อ</b> <span class="muted">(ไม่บังคับแก้ ส่งออกได้)</span><ul>${d.warnings.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}`;
 }
 
 // ---------- 1. basics & abilities ----------
@@ -160,10 +162,12 @@ function species(d) {
       html += featChooser('species.choices.feat', st.species.choices.feat, lists, 'Feat จาก Species', 'species');
     }
     html += grantsUI(d, (g) => g.owner === 'Species');
+    html += profUI(d, (x) => x.owner === 'species');
     html += details('อ่าน Trait ทั้งหมด', renderEntries(race.entries || []), true);
   }
   html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา (ภาษาประจำเผ่า 1 และภาษามาตรฐาน 1 ดู C07)</p>
-    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l), st.languages[i])).join(' ')}</section>`;
+    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l), st.languages[i])).join(' ')}
+    ${d.extraLanguages.length ? `<p>ภาษาที่ได้เพิ่มจาก Class / Background / Feat / Subclass: ${d.extraLanguages.map((x) => `<b>${esc(x.name)}</b> <span class="muted">(${esc(x.from)})</span>`).join(', ')}</p>` : ''}</section>`;
   return html;
 }
 
@@ -193,13 +197,13 @@ function background(d) {
     html += `<h4>Skill</h4><p>${chips(R.bgSkills(bg))}</p>`;
     const skc = R.bgSkillChoice(bg);
     if (skc) html += skillPicker('background.choices.skills', skc.count, skc.from, 'เลือก Skill เพิ่ม');
-    const tools = (bg.toolProficiencies || []).flatMap((t) => Object.entries(t).map(([k, v]) => (v === true ? k : `${k} (${v})`)));
-    if (tools.length) html += `<h4>Tool</h4><p>${chips(tools.map(esc))}</p><p class="muted">ถ้า Tool มาจากเล่มอื่น เปลี่ยนเป็น Tool ใดก็ได้จาก Player's Handbook (2024) แทนได้ (กฎ C05 ข้อ 1)</p>`;
+    const pu = profUI(d, (x) => x.owner === 'bg');
+    if (pu) html += `<h4>Tool และภาษา</h4>${pu}${d.toolChoices.some((c) => c.owner === 'bg' && c.def) ? '<p class="muted">Tool ของ Background นี้มาจากเล่มอื่น เปลี่ยนเป็น Tool ใดก็ได้จาก Player\'s Handbook (2024) แทนได้ (กฎ C05 ข้อ 1)</p>' : ''}`;
     // feat
     const opts = R.bgFeatOptions(db, bg);
     if (opts.length === 1 && opts[0].fixed) {
       const f = opts[0].fixed;
-      html += `<h4>Origin Feat</h4><p><b>${esc(f.name)}${f.variant ? ' (' + esc(f.variant) + ')' : ''}</b>${star(f.name)} ${book(f.source)}</p>`;
+      html += `<h4>Origin Feat</h4><p><b>${esc(sheetFeatName(db, f))}</b>${star(f.name)} ${book(f.source)}</p>`;
       html += featSubChoices({ ...f, choices: st.background.featChoices || {} }, 'background.featChoices', d, 'bg');
     } else if (opts.length) {
       const lists = [...new Set(opts.map((o) => o.list).filter(Boolean))];
@@ -212,10 +216,12 @@ function background(d) {
 }
 
 // ---------- feats ----------
+// Feat name as the sheet shows it ("Magic Initiate (Druid)"); fighting styles without the "Fighting Style:" prefix
+const featLabel = (f) => (f.sheet && f.sheet !== f.name && !/^Fighting Style: /.test(f.sheet) ? f.sheet : f.name + (f.variant && !f.sheet ? ` (${f.variant})` : ''));
 function featChooser(path, cur, lists, title, slot, extraFixed = []) {
-  let h = `<h4>${title}</h4><button data-action="pickFeat" data-path="${path}" data-lists="${lists.join(',')}" data-extra='${esc(JSON.stringify(extraFixed))}'>${cur ? 'เปลี่ยน Feat' : 'เลือก Feat'}</button> `;
+  let h = `<h4>${title}</h4><button data-action="pickFeat" data-path="${path}" data-slot="${esc(slot)}" data-lists="${lists.join(',')}" data-extra='${esc(JSON.stringify(extraFixed))}'>${cur ? 'เปลี่ยน Feat' : 'เลือก Feat'}</button> `;
   if (cur) {
-    h += `<b>${esc(cur.name)}</b>${star(cur.name)} ${cur.source ? book(cur.source) : ''}`;
+    h += `<b>${esc(featLabel(cur))}</b>${star(cur.name)} ${cur.source ? book(cur.source) : ''}`;
     const choicesPath = path.endsWith('.feat') ? path.replace(/\.feat$/, '.featChoices') : path + 'Choices';
     h += featSubChoices({ ...cur, choices: getPath(st, choicesPath) || {} }, choicesPath, null, slot);
   }
@@ -227,18 +233,22 @@ function featSubChoices(f, path, d, slot) {
   let h = '';
   const choose = fd.ability?.find((x) => x.choose)?.choose;
   if (choose) h += `<label>เพิ่ม +${choose.amount || 1} ให้ ${sel(`${path}.ability`, choose.from.map((a) => [a, R.ABIL_FULL[a]]), f.choices.ability)}</label>`;
+  const dd = d || R.derive(db, st);
   const stl = fd.skillToolLanguageProficiencies?.[0]?.choose?.[0] || fd.skillProficiencies?.find((s) => s.choose || s.any);
   if (stl) {
-    const count = stl.count || stl.choose?.count || stl.any || 1;
+    let count = stl.count || stl.choose?.count || stl.any || 1;
     const from = stl.choose?.from?.map(R.skillName) || (stl.from && !stl.from.includes('anySkill') ? stl.from.map(R.skillName) : null);
-    h += skillPicker(`${path}.skills`, count, from, `Skill จาก ${fd.name}${stl.from?.includes('anyTool') ? ' (เลือก Tool แทนได้ ให้จดใน Sheet เอง)' : ''}`);
+    // Skilled: the picks are shared between skills and tools (tool picker below)
+    const shared = stl.from?.includes('anyTool') ? dd.toolChoices.find((c) => c.id === `feat:${slot}|stl`) : null;
+    if (shared) count = Math.max(0, count - shared.picked.length);
+    h += skillPicker(`${path}.skills`, count, from, `Skill จาก ${fd.name}${shared ? ` (เลือก Tool แทนได้ รวม ${stl.count || 1} อย่าง)` : ''}`);
   }
   const named = (fd.additionalSpells || []).filter((o) => o.name);
   if (named.length > 1 && !f.variant) h += `<label>รายชื่อ Spell ${sel(`${path}.spellOption`, named.map((o) => o.name), f.choices.spellOption)}</label>`;
   const sa = R.featSpellAbilityChoices({ data: fd, choices: f.choices || {}, variant: f.variant });
   if (sa) h += `<label>Ability ที่ใช้ร่าย Spell ของ Feat นี้ ${sel(`${path}.spellAbility`, sa.map((a) => [a, R.ABIL_FULL[a]]), f.choices.spellAbility)}</label>`;
-  const dd = d || R.derive(db, st);
   h += grantsUI(dd, (g) => g.owner === 'Feat' && g.slot === slot);
+  h += profUI(dd, (x) => x.owner === 'feat' && x.slot === slot);
   h += details(`อ่าน ${esc(fd.name)}`, renderEntries(fd.entries || []));
   return h;
 }
@@ -247,7 +257,7 @@ function featSubChoices(f, path, d, slot) {
 function skillPicker(path, count, from, title) {
   const cur = getPath(st, path) || [];
   const list = from || R.SKILLS.map((s) => s.name);
-  const expertise = /\.expertise$/.test(path);
+  const expertise = /\.(expertise|subExpertise)$/.test(path);
   // Skills that another feature already gives can't be picked again (2024 rules: no benefit from a duplicate)
   const owned = (s) => { const x = (lastD || R.derive(db, st)).skills[s]; if (!x || expertise) return null; const other = x.keys.map((k, i) => (k !== path ? x.from[i] : null)).filter(Boolean); return other.length ? other.join(', ') : null; };
   return `<div class="pick"><b>${title}</b> (เลือก ${count}) <span class="muted">${cur.length}/${count}</span><div class="checks">${list.map((s) => {
@@ -275,6 +285,21 @@ function grantsUI(d, filter) {
   }).join('')}</ul></div>`;
 }
 
+// ---------- tools and languages (background, species, class, feat, subclass) ----------
+function profUI(d, filter) {
+  const fixedT = d.tools.filter((x) => !x.id && filter(x)); const veh = d.vehicles.filter(filter);
+  const fixedL = d.extraLanguages.filter((x) => !x.id && filter(x));
+  const tc = d.toolChoices.filter(filter); const lc = d.langChoices.filter(filter);
+  if (!fixedT.length && !veh.length && !fixedL.length && !tc.length && !lc.length) return '';
+  const fixed = (label, xs) => (xs.length ? `<li>${label}: ${xs.map((x) => `<b>${esc(x.name)}</b>`).join(', ')} <span class="muted">(${esc([...new Set(xs.map((x) => x.from))].join(', '))})</span></li>` : '');
+  const choice = (c, kind, action) => {
+    const head = c.shared ? `เลือก ${kind} แทนได้ (เหลือ ${c.count})` : `เลือก ${kind} ${c.count}`;
+    const btnH = c.count || c.picked.length ? btn('เลือก', action, `data-id="${esc(c.id)}"`) : '';
+    return `<li>${head} <span class="muted">(${esc(c.what)})</span>: ${c.picked.map((n) => `<b>${esc(n)}</b>`).join(', ') || '<i>ยังไม่เลือก</i>'} ${btnH}</li>`;
+  };
+  return `<div class="grants"><b>Tool และภาษาที่ได้</b><ul>${fixed('Tool', fixedT)}${fixed('Vehicle', veh)}${fixed('ภาษา', fixedL)}${tc.map((c) => choice(c, 'Tool', 'pickTools')).join('')}${lc.map((c) => choice(c, 'ภาษา', 'pickLangs')).join('')}</ul></div>`;
+}
+
 // ---------- 4. levels ----------
 function levels(d) {
   let h = '<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level 5</p>';
@@ -294,8 +319,9 @@ function levelCard(d, row) {
   const classOpts = db.campaign.classes.map((c) => c.name);
   let h = `<div class="card"><div class="cardhead"><b>Level ${row.charLevel}</b> ${sel(`${p}.cls`, classOpts, lv.cls, '— Class —')} <span class="muted">${esc(lv.cls)} Level ${row.classLevel}</span></div>`;
   if (i > 0 && !d.levelRows.slice(0, i).some((r) => r.clsName === lv.cls)) {
-    const ok = d.classOrder.slice(0, d.classOrder.indexOf(lv.cls) + 1).every((c) => R.meetsPrimary(R.getClass(db, c), d.ab));
-    h += `<p class="${ok ? 'ok' : 'warn'}">Multiclass: ต้องมี ${esc(R.primaryText(cls))} อย่างน้อย 13 ทั้ง Class เดิมและ Class ใหม่ ${ok ? '✔' : '✘'}</p>`;
+    const abBefore = R.abilitiesBefore(db, st, d, row.charLevel);
+    const ok = d.classOrder.slice(0, d.classOrder.indexOf(lv.cls) + 1).every((c) => R.meetsPrimary(R.getClass(db, c), abBefore));
+    h += `<p class="${ok ? 'ok' : 'warn'}">Multiclass: ต้องมี ${esc(R.primaryText(cls))} อย่างน้อย 13 ทั้ง Class เดิมและ Class ใหม่ (นับค่าก่อนถึง Level นี้) ${ok ? '✔' : '✘'}</p>`;
   }
   // features
   const feats = R.classFeaturesAt(db, cls, row.classLevel).filter((f) => !f.gainSubclass || f.data);
@@ -305,8 +331,15 @@ function levelCard(d, row) {
     + scFeats.map((f) => details(`${esc(f.ref.split('|')[0])} <span class="muted">(${esc(sc._camp.name)})</span>`, renderEntries(f.data?.entries))).join('') + '</div>';
   // choices
   for (const c of R.levelChoices(db, st, d, row)) h += choiceUI(d, row, c, p);
-  // subclass spell grants at this class level
-  h += grantsUI(d, (g) => g.owner === lv.cls && g.level === row.classLevel);
+  // subclass spell grants at this class level; spells from a picked option (Pact of the Tome...) in the card where it was picked
+  h += grantsUI(d, (g) => (g.row != null ? g.row === row.index : g.owner === lv.cls && g.level === row.classLevel && g.owner !== 'Feat' && g.owner !== 'Species'));
+  h += profUI(d, (x) => x.row === row.index && ['class', 'feature', 'sub'].includes(x.owner));
+  const sg = R.subclassGrants(db, lv.cls, lv.subclass);
+  if (sg) {
+    const sp = d.subclassProfs.find((x) => x.row === i);
+    if (sp) h += `<p class="warn">${esc(lv.subclass)} ได้ proficiency: ${esc(sp.items.join(', '))} (ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง)</p>`;
+    if (sg.notes) h += `<p class="muted">หมายเหตุ ${esc(lv.subclass)}: ${esc(sg.notes)}</p>`;
+  }
   return h + '</div>';
 }
 
@@ -333,12 +366,31 @@ function choiceUI(d, row, c, p) {
       if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'darkGifts'], 'Feat', `L${row.charLevel}`);
       return h + '</div>';
     }
-    case 'fightingStyle':
-      return `<div class="pick"><b>Fighting Style</b> ${btn(lv.fightingStyle ? 'เปลี่ยน' : 'เลือก', 'pickFeat', `data-path="${p}.fightingStyle" data-lists="fightingStyles"`)} ${lv.fightingStyle ? `<b>${esc(lv.fightingStyle.name)}</b>` : ''}</div>`;
+    case 'fightingStyle': {
+      const slot = `FS${row.charLevel}`;
+      const fsCur = lv.fightingStyle;
+      let h = `<div class="pick"><b>Fighting Style</b> ${btn(fsCur ? 'เปลี่ยน' : 'เลือก', 'pickFeat', `data-path="${p}.fightingStyle" data-lists="fightingStyles" data-slot="${slot}" data-cls="${esc(lv.cls)}"`)} ${fsCur ? `<b>${esc(fsCur.name)}</b>` : ''}`;
+      if (fsCur) {
+        const ok = R.fsAllowed(R.getFeat(db, fsCur), lv.cls);
+        if (!ok.ok) h += ` <span class="warn">✘ ${esc(ok.why)}</span>`;
+        h += featSubChoices({ ...fsCur, choices: lv.fsChoices || {} }, `${p}.fsChoices`, d, slot);
+      }
+      return h + '</div>';
+    }
     case 'optional': {
       const cur = lv.options?.[c.name] || [];
-      return `<div class="pick"><b>${esc(c.name)}</b> เลือกเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count}</span> ${btn('เลือก', 'pickOptional', `data-i="${row.index}" data-name="${esc(c.name)}" data-count="${c.count}" data-ft="${esc((c.featureType || []).join(','))}" data-pt="${esc(c.planType || '')}"`)}<div>${cur.map((x) => `<span class="chip">${esc(x)}</span>`).join(' ')}</div></div>`;
+      const optFeats = d.optFeatSlots.filter((o) => o.row === row.index && cur.includes(o.sheet))
+        .map((o) => featChooser(`optFeats.${o.sheet}.feat`, st.optFeats?.[o.sheet]?.feat, o.lists, `Feat จาก ${esc(o.name)}`, o.slot)).join('');
+      return `<div class="pick"><b>${esc(c.name)}</b> เลือกเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count}</span> ${btn('เลือก', 'pickOptional', `data-i="${row.index}" data-name="${esc(c.name)}" data-count="${c.count}" data-ft="${esc((c.featureType || []).join(','))}" data-pt="${esc(c.planType || '')}"`)}<div>${cur.map((x) => `<span class="chip">${esc(x)}</span>`).join(' ')}</div>${optFeats}</div>`;
     }
+    case 'mastery': {
+      const cur = lv.mastery || [];
+      const mOf = (n) => d.mastery.options.find((w) => w.name === n)?.mastery || '?';
+      return `<div class="pick"><b>Weapon Mastery</b> เลือกอาวุธเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count} · รวมทั้งตัวละคร ${d.mastery.chosen.length}/${d.mastery.count}</span> ${btn('เลือก', 'pickMastery', `data-i="${row.index}" data-count="${c.count}"`)}<div>${cur.map((n) => `<span class="chip">${esc(n)} (${esc(mOf(n))})</span>`).join(' ')}</div><p class="muted">เลือกได้เฉพาะอาวุธที่ถนัด เปลี่ยนได้ 1 อย่างทุก Long Rest</p></div>`;
+    }
+    case 'bonusSkills': return skillPicker(`${p}.bonusSkills`, c.count, c.from, `${esc(c.feature)}: Skill เพิ่มจากรายชื่อ ${esc(lv.cls)}`);
+    case 'subSkills': return skillPicker(`${p}.subSkills`, c.count, c.from, `Skill จาก Subclass ${esc(c.sub)}${c.expertise ? ' (ได้ Expertise ด้วย)' : ''}${c.orLanguage ? ` (เลือกภาษาแทนได้ รวม ${c.total} อย่าง)` : ''}`);
+    case 'subExpertise': return skillPicker(`${p}.subExpertise`, c.count, (c.from || Object.keys(d.skills)).filter((s) => d.skills[s]), `Expertise จาก Subclass ${esc(c.sub)}`);
     case 'spells': {
       const s = lv.spells || {};
       const ci = d.spellcasting.find((x) => x.cls === lv.cls);
@@ -399,26 +451,8 @@ function previewLines(ln, box) {
 }
 
 // ---------- 5. equipment ----------
-function computeEquipment(d) {
-  const first = d.levelRows[0]?.cls;
-  const items = []; let cp = 0; const notes = [];
-  const take = (opts, choice, prefix) => {
-    if (!opts) return [];
-    const lines = opts[choice] || [];
-    lines.forEach((l, j) => {
-      if (l.kind === 'gold') cp += l.cp;
-      else if (l.kind === 'item') items.push({ name: l.baseName && l.name !== l.baseName && !/\(/.test(l.name) ? l.baseName : l.name, qty: l.qty, src: l.item?.source });
-      else if (l.kind === 'type') { const pick = st.equipment.picks[`${prefix}${j}`]; if (pick) items.push({ name: pick, qty: l.qty }); else notes.push(`ยังไม่ได้เลือก ${l.label}`); }
-      else if (l.kind === 'special') items.push({ name: l.name, qty: l.qty || 1 });
-    });
-    return lines;
-  };
-  const cOpts = first ? equipmentOptions(db, first.startingEquipment) : null;
-  const bOpts = d.bg ? equipmentOptions(db, d.bg.startingEquipment) : null;
-  take(cOpts, st.equipment.classOpt || 'A', 'c');
-  const bgLines = take(bOpts, st.background.equip || 'A', 'b');
-  return { items, cp, money: money(cp), notes, cOpts, bOpts, nonCore: nonCoreItems(bgLines) };
-}
+// starting equipment, money and the Level 5 magic item (equip.js; also used by the tests)
+const computeEquipment = (d) => equipFor(db, st, d);
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -429,35 +463,38 @@ function equipment(d) {
       return `${l.qty > 1 ? l.qty + ' ' : ''}${esc(l.name)}${star(l.name)}`;
     }).join(', ')}</label>`).join('');
   };
+  const lv5 = d.level >= 5;
+  const mi = st.magicItem || {};
+  const cur = LEVEL5_ITEMS.find((x) => x.name === mi.name);
+  const magicUI = `<h3>Level 5: Magic Item และของที่ได้เพิ่ม</h3>
+    <label class="radio block"><input type="checkbox" data-path="start5" ${st.start5 ? 'checked' : ''}> สร้างตัวละครเริ่มที่ Level 5 (ได้ ${START5.gp} GP และ ${START5.dt} DT เพิ่ม)</label>
+    ${lv5 ? `<label>Magic Item 1 ชิ้น (ตามกฎ R01) ${sel('magicItem.name', LEVEL5_ITEMS.map((x) => [x.name, `${x.name} · เหมาะกับ ${x.suits}`]), mi.name)}</label>
+      ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_WEAPONS, mi.weapon)}</label>` : ''}
+      ${cur?.r08 ? '<p class="muted">ในแคมเปญนี้ Wraps of Unarmed Power ใช้กับ natural weapon ได้ (R08)</p>' : ''}
+      <p class="muted">ตัวละครที่เริ่ม Level 1 ก็ได้เลือก Magic Item 1 ชิ้นเมื่อขึ้นถึง Level 5 ส่วน 500 GP และ 40 DT ได้เฉพาะตัวที่สร้างเริ่มที่ Level 5</p>`
+    : '<p class="muted">เลือก Magic Item ได้เมื่อตัวละครถึง Level 5</p>'}`;
   return `<section><h2>อุปกรณ์เริ่มต้น</h2>
     ${optUI(e.cOpts, 'equipment.classOpt', st.equipment.classOpt, 'c', `จาก Class (${esc(d.classOrder[0] || '-')})`)}
     ${optUI(e.bOpts, 'background.equip', st.background.equip, 'b', `จาก Background (${esc(st.background.sheet || '-')})`)}
     ${e.nonCore.length ? `<p class="warn">ชุดของ Background มีของจากหนังสือเล่มอื่น (${e.nonCore.map((l) => esc(l.name)).join(', ')}) ตามกฎ C05 อาจต้องรับ 50 GP แทน ให้ DM ตรวจ</p>` : ''}
     ${e.notes.length ? `<p class="warn">${e.notes.map(esc).join('<br>')}</p>` : ''}
     <h4>รวม</h4><ul>${e.items.map((i) => `<li>${i.qty > 1 ? i.qty + ' × ' : ''}${esc(i.name)}</li>`).join('')}</ul><p><b>เงิน: ${e.money.text}</b></p>
-    <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ตัวสร้างไม่ได้ใส่ให้</p></section>`;
+    <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ตัวสร้างไม่ได้ใส่ให้</p>${magicUI}</section>`;
 }
 
 // ---------- 6. export ----------
 function exportPanel(d) {
   const e = computeEquipment(d);
   const payload = buildSheetPayload(db, st, d, e);
-  const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
   return `<section><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
-    <h3>วิธีที่ 1: สร้าง Sheet ให้อัตโนมัติ</h3>
+    ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
+    <h3>สร้าง Sheet</h3>
     ${CONFIG.webAppUrl ? `<p>กดปุ่มแล้วจะเปิดแท็บใหม่ สร้าง Sheet ของแคมเปญใน Google Drive ของคุณพร้อมกรอกข้อมูลทั้งหมด ครั้งแรก Google จะขออนุญาต (ขึ้นว่าแอปยังไม่ผ่านการตรวจ ให้กด Advanced → Go to … → Allow)</p>
-      <form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify(payload))}"><button class="primary" type="submit">📄 สร้าง Sheet ใน Google Drive ของฉัน</button></form>`
-    : '<p class="muted">DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl) ใช้วิธีที่ 2 ไปก่อน</p>'}
-    <h3>วิธีที่ 2: วางโค้ดใน Sheet เอง</h3>
-    <ol>
-      <li>เปิด <a href="${CONFIG.links.sheetCopy}" target="_blank">Halcyon Chronicle GSheet (ทำสำเนา)</a> แล้วกด Make a copy</li>
-      <li>ในสำเนาของคุณ กดเมนู <b>Halcyon → นำเข้าจาก Character Builder</b> (ครั้งแรก Google จะขออนุญาต)</li>
-      <li>กดปุ่มด้านล่างเพื่อคัดลอกโค้ด แล้ววางในช่องที่ Sheet ถาม กด OK</li>
-    </ol>
-    ${btn('📋 คัดลอกโค้ดสำหรับ Sheet', 'copyCode')}
-    <textarea id="code" readonly rows="3">${code}</textarea>
-    <p class="muted">Spell ทุกช่องใน Sheet จะมีหมายเหตุ (Note) รายละเอียด Spell ติดไปด้วย เอาเมาส์ชี้ที่ชื่อ Spell เพื่ออ่าน</p>
+      <form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify(payload))}"><button class="primary" type="submit">📄 สร้าง Sheet ใน Google Drive ของฉัน</button></form>
+      <p class="muted">Spell และ Feature ใน Sheet จะมีหมายเหตุ (Note) รายละเอียดติดไปด้วย เอาเมาส์ชี้ที่ชื่อเพื่ออ่าน</p>`
+    : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
+    ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
     <h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="8">${esc(summaryText(db, st, d))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}
@@ -518,6 +555,14 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   drawList(); drawRight(); qi.focus();
 }
 
+// Prerequisite line for picker details: readable text, what fails, what the DM must check
+function prereqHtml(pre, why) {
+  if (!pre && !why) return '';
+  let h = pre?.text ? `<p class="${pre.ok ? 'muted' : 'warn'}">เงื่อนไข: ${esc(pre.text)} ${pre.ok ? '✔' : '✘'}</p>` : '';
+  if (why) h += `<p class="warn">เลือกไม่ได้: ${esc(why)}</p>`;
+  if (pre?.unknown?.length) h += `<p class="muted">DM ตรวจ: ${esc(pre.unknown.join(' · '))}</p>`;
+  return h;
+}
 function spellDetail(s) {
   if (!s) return '';
   const time = (s.time || []).map((t) => `${t.number} ${t.unit}`).join(', ');
@@ -557,7 +602,7 @@ function onClick(ev) {
         return { id: s.sheet, label: s.sheet, sub: s.book, f: { หนังสือ: s.book, Size: (r?.size || []).map((z) => ({ S: 'Small', M: 'Medium', L: 'Large' }[z] || z)), 'Creature Type': (r?.creatureTypes || ['humanoid']).map((t) => (typeof t === 'string' ? t[0].toUpperCase() + t.slice(1) : t)), Darkvision: r?.darkvision ? `${r.darkvision} ft.` : 'ไม่มี', 'บิน/ว่ายน้ำ': [r?.speed?.fly && 'บินได้', r?.speed?.swim && 'ว่ายน้ำ'].filter(Boolean), ตัวเลือก: s.options.length || s.chooseVersion ? 'มีตัวเลือกย่อย' : 'ไม่มี' } };
       }),
       detail: (it) => { const sp = R.campSpecies(db, it.id); const r = db.raceByKey.get(key(sp.race, sp.source)); return `<h3>${esc(sp.display)}</h3><p class="muted">ใช้ stat ของ ${esc(sp.version || sp.race)} ${book(sp.source)}</p>${renderEntries(r?.entries || [])}`; },
-      onDone: ([id]) => update((s) => { s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }),
+      onDone: ([id]) => update((s) => { if (s.species.sheet !== id) R.clearPicks(s, 'species|'); s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }),
     });
   }
   if (a === 'pickBackground') {
@@ -568,31 +613,40 @@ function onClick(ev) {
         return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}`, f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), 'Origin Feat': b.feat || '', หนังสือ: b.book } };
       }),
       detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3><p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${renderEntries(bg?.entries || [])}`; },
-      onDone: ([id]) => update((s) => { s.background = { ...R.newCharacter().background, sheet: id }; }),
+      onDone: ([id]) => update((s) => { if (s.background.sheet !== id) R.clearPicks(s, 'bg|'); s.background = { ...R.newCharacter().background, sheet: id }; }),
     });
   }
   if (a === 'pickFeat') {
     const lists = b.dataset.lists.split(',');
     const extra = JSON.parse(b.dataset.extra || '[]');
-    const labels = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
-    const items = [...extra.map((f) => ({ ...f, group: 'จาก Background' })), ...lists.flatMap((l) => db.campaign.feats[l].map((f) => ({ ...f, group: labels[l] })))];
-    const lvl = Math.max(1, st.levels.length);
+    const slot = b.dataset.slot || ''; const fsCls = b.dataset.cls || '';
+    const lvl = R.slotLevel(slot, d);
+    const cur = getPath(st, b.dataset.path);
+    // feats already taken in another slot (unless the data says they can repeat)
+    const takenFeat = new Map(d.feats.filter((f) => f.slot !== slot).map((f) => [R.featKey(f), f]));
+    const items = R.featPickerItems(db, lists, extra);
     openPicker({
-      title: 'เลือก Feat',
-      items: items.map((f) => {
-        const fd = R.getFeat(db, f);
-        const pre = fd?.prerequisite?.[0]?.level; const preLv = typeof pre === 'object' ? pre.level : pre;
+      title: lists.includes('fightingStyles') ? 'เลือก Fighting Style' : 'เลือก Feat',
+      selected: cur ? items.filter((i) => i.feat.name === cur.name && i.feat.source === cur.source && (!cur.sheet || i.feat.sheet === cur.sheet)).map((i) => i.id).slice(0, 1) : [],
+      items: items.map((it) => {
+        const f = it.feat; const fd = R.getFeat(db, f);
+        const pre = fd?.prerequisite ? R.checkPrereq(db, st, d, fd.prerequisite, { charLevel: lvl, slot }) : null;
+        const fsOk = fsCls ? R.fsAllowed(fd, fsCls) : { ok: true };
+        const dup = takenFeat.get(R.featKey(f));
+        const dupBad = dup && (!fd?.repeatable || (R.featListKey(dup) && f.variant && R.featKey(dup) === R.featKey(f) && R.featListKey(dup) === R.featListKey(f)));
+        const why = [!fsOk.ok && fsOk.why, pre && !pre.ok && `ไม่ผ่านเงื่อนไข: ${pre.why}`, dupBad && `มีแล้ว (${dup.from})`].filter(Boolean).join(' · ');
         const abil = (fd?.ability || []).flatMap((x) => (x.choose ? x.choose.from : Object.keys(x).filter((k) => R.ABIL.includes(k)))).map((a) => R.ABIL_SHORT[a]);
-        return { id: `${f.name}|${f.source}`, label: f.name, labelHtml: `${esc(f.name)}${star(f.name)}`, sub: `${f.source ? db.campaign.sourceAbbr[f.source] : 'ไม่มีข้อมูล'}${abil.length ? ' · +1 ' + abil.join('/') : ''}${preLv ? ' · Level ' + preLv + '+' : ''}`, group: f.group, disabled: preLv && preLv > lvl, feat: f, fd,
-          f: { 'เพิ่ม Ability': abil.length ? abil : ['ไม่เพิ่ม'], 'มี Spell': fd?.additionalSpells ? 'ใช่' : 'ไม่', หนังสือ: f.source ? db.campaign.sourceAbbr[f.source] : 'ไม่มีข้อมูล' } };
+        return { id: it.id, label: it.label, labelHtml: `${esc(it.label)}${star(f.name)}`, sub: `${f.source ? db.campaign.sourceAbbr[f.source] || f.source : 'ไม่มีข้อมูล'}${abil.length ? ' · +1 ' + abil.join('/') : ''}${pre?.text ? ' · ' + esc(pre.text) : ''}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`,
+          group: it.group, disabled: !!why, feat: f, fd, pre, why,
+          f: { 'เพิ่ม Ability': abil.length ? abil : ['ไม่เพิ่ม'], 'มี Spell': fd?.additionalSpells ? 'ใช่' : 'ไม่', หนังสือ: f.source ? db.campaign.sourceAbbr[f.source] || f.source : 'ไม่มีข้อมูล', เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
-      detail: (it) => `<h3>${esc(it.label)}${star(it.label)}</h3>${it.fd?.prerequisite ? `<p class="muted">เงื่อนไข: ${esc(JSON.stringify(it.fd.prerequisite).replace(/[{}"[\]]/g, ' '))}</p>` : ''}${renderEntries(it.fd?.entries || []) || '<p class="muted">ไม่มีรายละเอียดในเว็บ ดูในหนังสือ</p>'}`,
+      detail: (it) => `<h3>${esc(it.label)}${star(it.feat.name)}</h3>${prereqHtml(it.pre, it.why)}${renderEntries(it.fd?.entries || []) || '<p class="muted">ไม่มีรายละเอียดในเว็บ ดูในหนังสือ</p>'}`,
       onDone: ([id]) => {
-        const f = items.find((x) => `${x.name}|${x.source}` === id);
+        const it = items.find((x) => x.id === id); if (!it) return;
         update((s) => {
-          setPath(s, b.dataset.path, { name: f.name, source: f.source, sheet: f.sheet, variant: f.variant || null });
-          const cp = b.dataset.path.endsWith('.feat') ? b.dataset.path.replace(/\.feat$/, '.featChoices') : null;
-          if (cp) setPath(s, cp, {});
+          setPath(s, b.dataset.path, { ...it.feat });
+          if (slot) R.clearFeatSlot(s, slot);
+          else if (b.dataset.path.endsWith('.feat')) setPath(s, b.dataset.path.replace(/\.feat$/, '.featChoices'), {});
         });
       },
     });
@@ -608,7 +662,10 @@ function onClick(ev) {
         const fs = (sc?.subclassFeatures || []).map((r) => db.getSubclassFeature(r)).filter(Boolean);
         return `<h3>${esc(it.label)} ${book(it.s.source)}</h3>${it.s.warn ? '<p class="warn">⚠️ Subclass นี้ DM จะตรวจละเอียดเป็นพิเศษ</p>' : ''}${fs.map((f) => `<p class="h4"><b>Level ${f.level}: ${esc(f.name)}</b></p>${renderEntries(f.entries)}`).join('')}`;
       },
-      onDone: ([id]) => update((s) => { s.levels[i].subclass = id; }),
+      onDone: ([id]) => update((s) => {
+        if (s.levels[i].subclass !== id) { delete s.levels[i].subSkills; delete s.levels[i].subExpertise; R.clearPicks(s, `sub:${cls}|`); }
+        s.levels[i].subclass = id;
+      }),
     });
   }
   if (a === 'pickOptional') {
@@ -619,14 +676,19 @@ function onClick(ev) {
     // not in the sheet menu (e.g. Adventurer Talent): take them from the data; the sheet accepts "Type: Name"
     if (!opts.length && !pt) opts = db.optionalfeatures.filter((x) => (x.featureType || []).some((f) => fts.includes(f)))
       .map((x) => ({ sheet: `${name}: ${x.name}`, name: x.name, source: x.source, type: name }));
+    // prerequisites are judged at the final level of this class (2024: an invocation can be swapped on level up)
+    const ctx = { charLevel: d.level, cls: st.levels[i].cls, classLevel: d.classLevels[st.levels[i].cls] };
+    const mine = st.levels[i].options?.[name] || [];
     openPicker({
-      title: name, multi: true, max: count, selected: st.levels[i].options?.[name] || [],
+      title: name, multi: true, max: count, selected: mine,
       items: opts.map((o) => {
         const of = db.optionalfeatures.find((x) => x.name === o.name && x.source === o.source);
-        const pre = JSON.stringify(of?.prerequisite || '').match(/"level":\{?[^}]*?"level":(\d+)|"level":(\d+)/);
-        return { id: o.sheet, label: o.name, sub: o.source ? db.campaign.sourceAbbr[o.source] || o.source : '', disabled: takenElsewhere.has(o.sheet), of, f: { หนังสือ: o.source ? db.campaign.sourceAbbr[o.source] || o.source : 'ไม่มีข้อมูล', 'มีเงื่อนไข': of?.prerequisite ? 'มี' : 'ไม่มี' } };
+        const pre = of?.prerequisite ? R.checkPrereq(db, st, d, of.prerequisite, ctx) : null;
+        const why = [takenElsewhere.has(o.sheet) && 'เลือกไว้แล้วใน Level อื่น', pre && !pre.ok && `ไม่ผ่านเงื่อนไข: ${pre.why}`].filter(Boolean).join(' · ');
+        return { id: o.sheet, label: o.name, sub: `${o.source ? db.campaign.sourceAbbr[o.source] || o.source : ''}${pre?.text ? ' · ' + esc(pre.text) : ''}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && !mine.includes(o.sheet), of, pre, why,
+          f: { หนังสือ: o.source ? db.campaign.sourceAbbr[o.source] || o.source : 'ไม่มีข้อมูล', 'มีเงื่อนไข': of?.prerequisite ? 'มี' : 'ไม่มี', เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
-      detail: (it) => `<h3>${esc(it.label)}</h3>${it.of?.prerequisite ? `<p class="muted">เงื่อนไข: ${esc(JSON.stringify(it.of.prerequisite).replace(/[{}"[\]]/g, ' '))}</p>` : ''}${renderEntries(it.of?.entries || [])}`,
+      detail: (it) => `<h3>${esc(it.label)}</h3>${prereqHtml(it.pre, it.why)}${renderEntries(it.of?.entries || [])}`,
       onDone: (ids) => update((s) => { setPath(s, `levels.${i}.options.${name}`, ids); }),
     });
   }
@@ -645,6 +707,8 @@ function onClick(ev) {
       pool = [...new Set([...spellFilter(db, `class=${list}`), ...expanded])].filter((s) => (kind === 'cantrips' ? s.level === 0 : s.level >= 1 && s.level <= maxL));
     }
     if (kind === 'prepared' && !b.dataset.frombook) for (const g of d.grants.filter((g) => g.owner === cls && g.kind === 'prepared')) for (const n of g.picked || []) taken.add(n);
+    // a cantrip the character already has from a species/feat/subclass/option can't be picked again
+    if (kind === 'cantrips') for (const g of d.grants) for (const n of g.picked || []) if (db.spellByName.get(norm(n))?.level === 0 && !mine.has(n)) taken.add(n);
     openPicker({
       title: `${cls}: ${{ cantrips: 'Cantrip', book: 'Spell ลงตำราเวท', prepared: 'Spell ที่เตรียม' }[kind]}`, multi: true, max: count, selected: [...mine],
       items: pool.map((s) => spellItem(s, taken)), detail: (it) => spellDetail(it.data),
@@ -671,10 +735,40 @@ function onClick(ev) {
   }
   if (a === 'pickGrant') {
     const g = d.grants.find((x) => x.id === b.dataset.id);
+    // spells the character already has from another source can't be picked again here
+    const taken = R.grantTaken(db, d, g);
+    for (const n of g.picked || []) taken.delete(n);
     openPicker({
       title: `เลือก Spell (${g.label})`, multi: true, max: g.count, selected: g.picked || [],
-      items: g.options.map((s) => spellItem(s)), detail: (it) => spellDetail(it.data),
+      items: g.options.map((s) => { const it = spellItem(s, taken); if (taken.has(s.name)) it.sub += ` · มีแล้ว: ${esc(taken.get(s.name))}`; return it; }), detail: (it) => spellDetail(it.data),
       onDone: (ids) => update((s) => { s.grants = s.grants || {}; s.grants[g.id] = ids; }),
+    });
+  }
+  if (a === 'pickTools' || a === 'pickLangs') {
+    const tool = a === 'pickTools';
+    const c = (tool ? d.toolChoices : d.langChoices).find((x) => x.id === b.dataset.id); if (!c) return;
+    const taken = tool ? R.toolTaken(d, c.id) : R.langTaken(st, d, c.id);
+    const typeOf = (n) => R.TOOL_TYPES[R.toolItems(db).find((t) => t.name === n)?.type] || 'เล่มอื่น';
+    openPicker({
+      title: `${tool ? 'เลือก Tool' : 'เลือกภาษา'} (${c.label})`, multi: true, max: c.count, selected: c.picked,
+      items: c.options.map((n) => {
+        const why = taken.has(n) && !c.picked.includes(n) ? `มีแล้ว: ${taken.get(n)}` : '';
+        return { id: n, label: n, sub: [tool && typeOf(n), why && `<span class="warn">${esc(why)}</span>`].filter(Boolean).join(' · '), disabled: !!why, why, f: tool ? { ประเภท: typeOf(n) } : undefined };
+      }),
+      detail: (it) => `<h3>${esc(it.label)}</h3>${it.why ? `<p class="warn">${esc(it.why)}</p>` : ''}<p class="muted">${esc(c.what)}</p>`,
+      onDone: (ids) => update((s) => { const k = tool ? 'tools' : 'langs'; s[k] = s[k] || {}; s[k][c.id] = ids; }),
+    });
+  }
+  if (a === 'pickMastery') {
+    const i = +b.dataset.i; const count = +b.dataset.count;
+    const mine = st.levels[i].mastery || [];
+    const other = new Set(d.mastery.chosen.filter((n) => !mine.includes(n)));
+    openPicker({
+      title: `Weapon Mastery (Level ${i + 1})`, multi: true, max: count, selected: mine,
+      items: d.mastery.options.map((w) => ({ id: w.name, label: w.name, sub: `${esc(w.mastery)} · ${w.category === 'simple' ? 'Simple' : 'Martial'} ${w.ranged ? 'Ranged' : 'Melee'}${other.has(w.name) ? ' · <span class="warn">เลือกไว้แล้วใน Level อื่น</span>' : ''}`,
+        disabled: other.has(w.name), w, f: { Mastery: w.mastery, ประเภท: `${w.category === 'simple' ? 'Simple' : 'Martial'} ${w.ranged ? 'Ranged' : 'Melee'}` } })),
+      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>Mastery:</b> ${esc(it.w.mastery)}</p>${renderEntries(db.items.find((x) => x.name === it.label && x.source === 'XPHB')?.entries || [])}`,
+      onDone: (ids) => update((s) => { s.levels[i].mastery = ids; }),
     });
   }
   if (a === 'unprep') update((s) => { s.prepared[b.dataset.cls] = (s.prepared[b.dataset.cls] || []).filter((x) => x !== b.dataset.n); });
@@ -688,8 +782,10 @@ function onClick(ev) {
   }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
-  if (a === 'copyCode') { navigator.clipboard.writeText($('#code').value); b.textContent = '✔ คัดลอกแล้ว'; }
-  if (a === 'copySummary') { navigator.clipboard.writeText($('#summary').value); b.textContent = '✔ คัดลอกแล้ว'; }
+  if (a === 'copySummary') {
+    const fallback = () => { const t = $('#summary'); t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
+    try { Promise.resolve(navigator.clipboard.writeText($('#summary').value)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
+  }
   if (a === 'download') {
     const blob = new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' });
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
@@ -724,7 +820,7 @@ function onChange(ev) {
   }
   if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$/.test(t.dataset.path)) render(); return; }
   if (t.dataset.path) {
-    const p = t.dataset.path; const v = t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
+    const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
       setPath(s, p, v);
       if (p === 'background.asiMode') s.background.asi = {};

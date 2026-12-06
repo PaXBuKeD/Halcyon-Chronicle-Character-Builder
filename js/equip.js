@@ -1,5 +1,6 @@
 // Starting equipment from class and background (5eTools startingEquipment data)
 import { norm, key } from './data.js';
+import { START5, magicItemOf } from './magicitems.js';
 
 const TYPE_LABEL = {
   weaponSimple: 'Simple Weapon', weaponMartial: 'Martial Weapon', weaponSimpleMelee: 'Simple Melee Weapon',
@@ -64,4 +65,30 @@ export function money(cp) {
 // Items not from Player's Handbook (2024) / Dungeon Master's Guide (2024): C05 asks the DM to check (may get 50 GP instead)
 export function nonCoreItems(lines) {
   return lines.filter((l) => l.kind === 'item' && l.item && !['XPHB', 'XDMG'].includes(l.item.source));
+}
+
+// What the class and background give (choice A/B, picked items), money, and the Level 5 magic item
+export function computeEquipment(db, st, d) {
+  const first = d.levelRows[0]?.cls;
+  const items = []; let cp = 0; const notes = [];
+  const take = (opts, choice, prefix) => {
+    if (!opts) return [];
+    const lines = opts[choice] || [];
+    lines.forEach((l, j) => {
+      if (l.kind === 'gold') cp += l.cp;
+      else if (l.kind === 'item') items.push({ name: l.baseName && l.name !== l.baseName && !/\(/.test(l.name) ? l.baseName : l.name, qty: l.qty, src: l.item?.source });
+      else if (l.kind === 'type') { const pick = st.equipment.picks[`${prefix}${j}`]; if (pick) items.push({ name: pick, qty: l.qty }); else notes.push(`ยังไม่ได้เลือก ${l.label}`); }
+      else if (l.kind === 'special') items.push({ name: l.name, qty: l.qty || 1 });
+    });
+    return lines;
+  };
+  const cOpts = first ? equipmentOptions(db, first.startingEquipment) : null;
+  const bOpts = d.bg ? equipmentOptions(db, d.bg.startingEquipment) : null;
+  take(cOpts, st.equipment.classOpt || 'A', 'c');
+  const bgLines = take(bOpts, st.background.equip || 'A', 'b');
+  // Level 5: magic item (R01), and 500 GP for a character that starts at Level 5
+  const mi = d.level >= 5 ? magicItemOf(st) : null;
+  if (mi && (!mi.weapon || st.magicItem?.weapon)) items.push({ name: mi.display, qty: 1, magic: true });
+  if (d.level >= 5 && st.start5) cp += START5.gp * 100;
+  return { items, cp, money: money(cp), notes, cOpts, bOpts, nonCore: nonCoreItems(bgLines), magic: mi };
 }

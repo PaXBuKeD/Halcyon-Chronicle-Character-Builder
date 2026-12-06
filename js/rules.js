@@ -1,6 +1,7 @@
 // Character rules engine: takes the saved choices and works out everything the
 // summary and the sheet need. All numbers come from the loaded 5eTools data.
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
+import { LEVEL5_ITEMS } from './magicitems.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -41,6 +42,8 @@ export function newCharacter() {
     details: { alignment: '', traits: '', ideals: '', bonds: '', flaws: '', backstory: '', age: '', height: '', weight: '', size: '', gender: '', eyes: '', hair: '', skin: '', appearanceUrl: '', symbolUrl: '' },
     equipment: { classOpt: 'A', picks: {} },
     notes: {},
+    optFeats: {},
+    tools: {}, langs: {},
   };
 }
 
@@ -103,6 +106,73 @@ export function getFeat(db, ref) {
   return null;
 }
 export const featKey = (f) => `${f.name}|${f.source}`;
+// The spell list a repeatable feat was taken with ("Cleric", or "Cleric Spells" in older saves)
+export const featListKey = (f) => norm(f.variant || f.choices?.spellOption || '').replace(/spells$/, '');
+// State path of a feat's sub-choices, for every slot type: bg, species, L<n>, FS<n>, opt:<sheet name>
+export function featPath(f) {
+  const s = typeof f === 'string' ? f : f?.slot || '';
+  if (s === 'bg') return 'background.featChoices';
+  if (s === 'species') return 'species.choices.featChoices';
+  if (s.startsWith('opt:')) return `optFeats.${s.slice(4)}.featChoices`;
+  const m = s.match(/^(L|FS)(\d+)$/);
+  if (m) return `levels.${+m[2] - 1}.${m[1] === 'L' ? 'asi.featChoices' : 'fsChoices'}`;
+  return null;
+}
+// Character level a feat slot belongs to (bg/species: taken at creation = 1)
+export function slotLevel(slot, d) {
+  const m = String(slot || '').match(/^(L|FS)(\d+)$/);
+  if (m) return +m[2];
+  if (String(slot).startsWith('opt:')) return d?.optFeatSlots?.find((o) => o.slot === slot)?.charLevel || d?.level || 1;
+  return 1;
+}
+// Feat picker rows. Ids are the sheet names (unique: Magic Initiate has one row per spell list);
+// a bracket in the sheet name ("Magic Initiate (Druid)") becomes the feat's variant so the spell list follows it.
+export const FEAT_LIST_LABELS = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
+export function featPickerItems(db, lists, extra = []) {
+  const seen = new Set(); const out = [];
+  const add = (f, group) => {
+    const id = f.sheet || `${f.name}|${f.source}`;
+    if (seen.has(id)) return; seen.add(id);
+    const m = f.sheet && f.sheet !== f.name ? f.sheet.match(/^(.*) \(([^)]+)\)$/) : null;
+    const variant = f.variant || (m && norm(m[1]) === norm(f.name) ? m[2] : null);
+    const label = f.sheet && !/^Fighting Style: /.test(f.sheet) ? f.sheet : f.name;
+    out.push({ id, label, group, feat: { name: f.name, source: f.source, sheet: f.sheet || null, variant: variant || null } });
+  };
+  extra.forEach((f) => add(f, 'จาก Background'));
+  for (const l of lists) (db.campaign.feats[l] || []).forEach((f) => add(f, FEAT_LIST_LABELS[l] || l));
+  return out;
+}
+// Forget a feat slot's sub-choices and its spell picks (when the feat in that slot changes)
+export function clearFeatSlot(st, slot) {
+  const p = featPath(slot);
+  if (p) { const ks = p.split('.'); let x = st; for (const k of ks.slice(0, -1)) { if (x[k] == null) return clearGrants(st, slot); x = x[k]; } x[ks[ks.length - 1]] = {}; }
+  clearGrants(st, slot);
+}
+function clearGrants(st, slot) {
+  for (const id of Object.keys(st.grants || {})) if (id.startsWith(`feat:${slot}|`)) delete st.grants[id];
+  clearPicks(st, `feat:${slot}|`);
+}
+
+// Fighting styles only a Paladin (FS:P) or Ranger (FS:R) may take
+export function fsAllowed(fd, clsName) {
+  const cat = [].concat(fd?.category || []);
+  if (cat.includes('FS:P') && clsName !== 'Paladin') return { ok: false, why: 'เฉพาะ Paladin (Fighting Style ของ Paladin Level 2)' };
+  if (cat.includes('FS:R') && clsName !== 'Ranger') return { ok: false, why: 'เฉพาะ Ranger (Fighting Style ของ Ranger Level 2)' };
+  return { ok: true };
+}
+// The optionalfeature entry behind a picked option ("Invocation: Agonizing Blast" or "Fighting Style: Dueling")
+export function optionFeature(db, sheet, fts) {
+  const opt = db.campaign.otherOptions.find((x) => x.sheet === sheet);
+  if (opt) return db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source) || null;
+  const name = String(sheet).split(': ').slice(1).join(': ') || sheet;
+  const all = db.optionalfeatures.filter((x) => x.name === name);
+  return all.find((x) => !fts?.length || (x.featureType || []).some((f) => fts.includes(f))) || all[0] || null;
+}
+// Is this picked option really a fighting style? (College of Swords etc.: goes with the feats on the sheet)
+export function isFightingStyleOption(db, sheet) {
+  if (/^Fighting Style: /.test(sheet)) return true;
+  return db.campaign.feats.fightingStyles.some((f) => f.sheet === sheet);
+}
 
 // ---------- class progression helpers ----------
 const progAt = (prog, lvl) => {
@@ -224,15 +294,10 @@ export function featSpellAbility(f) {
 
 // ---------- derive everything ----------
 export function derive(db, st) {
-  const out = { issues: [], level: st.levels.length, classOrder: [], classLevels: {}, levelRows: [], feats: [], spellcasting: [] };
+  const out = { issues: [], warnings: [], level: st.levels.length, classOrder: [], classLevels: {}, levelRows: [], feats: [], spellcasting: [] };
   const race = getRace(db, st);
   const bg = getBackground(db, st);
   out.race = race; out.bg = bg;
-
-  // ability scores
-  const ab = {};
-  for (const a of ABIL) ab[a] = { base: +st.base[a] || 0, bg: 0, asi: 0, feat: 0 };
-  for (const [a, v] of Object.entries(st.background.asi || {})) if (ab[a]) ab[a].bg += +v || 0;
 
   // levels
   const subByClass = {};
@@ -247,42 +312,37 @@ export function derive(db, st) {
   out.subclasses = {};
   for (const [c, s] of Object.entries(subByClass)) out.subclasses[c] = getSubclass(db, c, s);
 
-  // feats from all places
+  // feats from all places (atLevel: the character level the feat was taken at; 0 = at creation)
   const feats = [];
   if (bg) {
     const opts = bgFeatOptions(db, bg);
     const fixed = opts.length === 1 && opts[0].fixed ? opts[0].fixed : null;
-    if (fixed) feats.push({ ...fixed, from: 'Background', choices: st.background.featChoices || {}, slot: 'bg' });
-    else if (st.background.feat) feats.push({ ...st.background.feat, from: 'Background', choices: st.background.featChoices || {}, slot: 'bg', chosen: true });
+    if (fixed) feats.push({ ...fixed, from: 'Background', choices: st.background.featChoices || {}, slot: 'bg', atLevel: 0 });
+    else if (st.background.feat) feats.push({ ...st.background.feat, from: 'Background', choices: st.background.featChoices || {}, slot: 'bg', chosen: true, atLevel: 0 });
   }
-  if (st.species.choices?.feat) feats.push({ ...st.species.choices.feat, from: 'Species', choices: st.species.choices.featChoices || {}, slot: 'species' });
+  if (st.species.choices?.feat) feats.push({ ...st.species.choices.feat, from: 'Species', choices: st.species.choices.featChoices || {}, slot: 'species', atLevel: 0 });
   for (const row of out.levelRows) {
-    if (row.lv.fightingStyle) feats.push({ ...row.lv.fightingStyle, from: `${row.clsName} ${row.classLevel}`, fs: true, choices: {}, slot: `FS${row.charLevel}` });
+    if (row.lv.fightingStyle) feats.push({ ...row.lv.fightingStyle, from: `${row.clsName} ${row.classLevel}`, fs: true, choices: row.lv.fsChoices || {}, slot: `FS${row.charLevel}`, atLevel: row.charLevel, cls: row.clsName });
     const a = row.lv.asi;
-    if (!a) continue;
-    if (a.mode === 'feat' && a.feat) feats.push({ ...a.feat, from: `${row.clsName} ${row.classLevel}`, choices: a.featChoices || {}, slot: `L${row.charLevel}` });
-    if (a.mode === 'asi') for (const [k, v] of Object.entries(a.ab || {})) if (ab[k]) ab[k].asi += +v || 0;
+    if (a?.mode === 'feat' && a.feat) feats.push({ ...a.feat, from: `${row.clsName} ${row.classLevel}`, choices: a.featChoices || {}, slot: `L${row.charLevel}`, atLevel: row.charLevel });
   }
-  for (const f of feats) {
-    const fd = getFeat(db, f);
-    f.data = fd;
-    if (fd?.ability) {
-      for (const abl of fd.ability) {
-        for (const [k, v] of Object.entries(abl)) if (ab[k] && typeof v === 'number') ab[k].feat += v;
-        if (abl.choose) {
-          const pick = f.choices.ability;
-          if (pick && ab[pick]) ab[pick].feat += abl.choose.amount || 1;
-        }
-      }
+  // feats that come from a picked option (Lessons of the First Ones: one Origin feat)
+  out.optFeatSlots = [];
+  for (const row of out.levelRows) for (const [name, picks] of Object.entries(row.lv.options || {})) for (const sheet of picks || []) {
+    const of = optionFeature(db, sheet);
+    for (const fp of of?.featProgression || []) {
+      const cat = [].concat(fp.category || []);
+      const lists = cat.includes('O') ? ['originFeats'] : cat.some((c) => /^FS/.test(c)) ? ['fightingStyles'] : ['generalFeats'];
+      const slot = `opt:${sheet}`;
+      out.optFeatSlots.push({ sheet, slot, name: of.name, optName: name, row: row.index, charLevel: row.charLevel, cls: row.clsName, lists, category: cat });
+      const pick = st.optFeats?.[sheet];
+      if (pick?.feat) feats.push({ ...pick.feat, from: of.name, choices: pick.featChoices || {}, slot, atLevel: row.charLevel, optSheet: sheet });
     }
   }
+  for (const f of feats) f.data = getFeat(db, f);
   out.feats = feats;
-  for (const a of ABIL) {
-    const t = ab[a];
-    t.total = Math.min(20, t.base + t.bg + t.asi + t.feat);
-    t.mod = mod(t.total);
-  }
-  out.ab = ab;
+  out.ab = sumAbilities(st, out.levelRows, feats, Infinity);
+  const ab = out.ab;
   out.pb = pbFor(Math.max(1, out.level));
 
   // HP
@@ -321,9 +381,18 @@ export function derive(db, st) {
     (sp?.weapons || []).forEach((w) => weapons.add(typeof w === 'string' ? w.replace(/\{@item ([^|}]+).*\}/, '$1') : w.proficiency || ''));
     (sp?.tools || []).forEach((t) => tools.add(typeof t === 'string' ? t : ''));
   };
+  out.multiclassProfs = [];
   out.classOrder.forEach((c, i) => {
     const cls = getClass(db, c);
+    const before = new Set([...armor, ...weapons]);
     addProf(i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained);
+    if (i === 0) return;
+    // the sheet reads armor/weapon proficiencies from the first class only: tell the player what to add by hand
+    const gained = [...armor, ...weapons].filter((x) => x && !before.has(x));
+    if (gained.length) {
+      out.multiclassProfs.push({ cls: c, items: gained });
+      out.warnings.push(`Multiclass ${c} ได้ proficiency ${gained.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
+    }
   });
   out.armorProf = [...armor].filter(Boolean); out.weaponProf = [...weapons].filter(Boolean); out.toolProf = [...tools].filter(Boolean);
 
@@ -339,13 +408,30 @@ export function derive(db, st) {
   for (const s of st.background.choices?.skills || []) addSkill(s, 'Background', 'background.choices.skills');
   for (const s of fixedRaceSkills(race)) addSkill(s, 'Species', 'species:fixed');
   for (const s of st.species.choices?.skills || []) addSkill(s, 'Species', 'species.choices.skills');
-  const featPath = (f) => (f.slot === 'bg' ? 'background.featChoices' : f.slot === 'species' ? 'species.choices.featChoices' : `levels.${+f.slot.slice(1) - 1}.asi.featChoices`);
   for (const f of feats) for (const s of fixedFeatSkills(f.data)) addSkill(s, f.name, `feat:${f.slot}`);
   for (const f of feats) if (!f.fs) for (const s of f.choices?.skills || []) addSkill(s, f.name, `${featPath(f)}.skills`);
   for (const row of out.levelRows) for (const s of row.lv.skills || []) addSkill(s, row.clsName, `levels.${row.index}.skills`);
+  // Barbarian 3 Primal Knowledge (levels[i].bonusSkills) and what a subclass gives (subclass_grants.json)
+  for (const row of out.levelRows) for (const s of row.lv.bonusSkills || []) addSkill(s, `${row.clsName} (Primal Knowledge)`, `levels.${row.index}.bonusSkills`);
+  const subExp = [];
+  for (const row of out.levelRows) {
+    const g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
+    const nm = row.lv.subclass;
+    for (const s of g.skills?.fixed || []) addSkill(s, nm, `sub:${row.clsName}:fixed`);
+    for (const s of row.lv.subSkills || []) { addSkill(s, nm, `levels.${row.index}.subSkills`); if (g.skills?.expertise) subExp.push(s); }
+    subExp.push(...(Array.isArray(g.expertise) ? g.expertise : g.expertise?.fixed || []), ...(row.lv.subExpertise || []));
+  }
   for (const row of out.levelRows) for (const s of row.lv.expertise || []) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} ต้องมี proficiency ก่อน`); }
-  for (const [n, x] of Object.entries(skills)) if (x.from.length > 1) out.issues.push(`Skill ${n} ซ้ำกัน (${x.from.join(', ')}) ได้ proficiency ซ้ำไม่มีประโยชน์ ให้เปลี่ยนตัวที่เลือกเองเป็น Skill อื่น`);
+  for (const s of subExp.map(skillName)) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} (Subclass) ต้องมี proficiency ก่อน`); }
+  for (const [n, x] of Object.entries(skills)) if (x.from.length > 1) {
+    // every copy comes with the character (nothing the player picked): nothing to change, so the DM decides
+    if (x.keys.every((k) => /:fixed$|^feat:/.test(k))) out.warnings.push(`Skill ${n} ได้ซ้ำจาก ${x.from.join(', ')} (ได้มาเองทั้งคู่ เปลี่ยนไม่ได้) ถาม DM ว่าได้ Skill อื่นแทนไหม`);
+    else out.issues.push(`Skill ${n} ซ้ำกัน (${x.from.join(', ')}) ได้ proficiency ซ้ำไม่มีประโยชน์ ให้เปลี่ยนตัวที่เลือกเองเป็น Skill อื่น`);
+  }
   out.skills = skills;
+  // tools, languages from other sources, Weapon Mastery, subclass armor/weapon proficiencies
+  deriveProficiencies(db, st, out);
+  deriveMastery(db, st, out);
 
   // AC (unarmored options; armor from equipment)
   const acOpts = [{ label: 'ไม่สวมเกราะ', ac: 10 + ab.dex.mod }];
@@ -368,12 +454,45 @@ export function derive(db, st) {
   // speed
   out.speed = sp?.speed || (race?.speed?.walk ?? race?.speed ?? 30);
 
+  // optional features (invocations etc.): first, their spells become grants
+  deriveOptions(db, st, out);
   // spellcasting
   deriveSpells(db, st, out);
-  // optional features (invocations etc.)
-  deriveOptions(db, st, out);
   validate(db, st, out);
+  campaignChecks(db, st, out);
   return out;
+}
+
+// Ability scores counting only what the character had before character level `before`
+// (base + background + ASI and feats from earlier levels + background/species feats)
+function sumAbilities(st, rows, feats, before) {
+  const ab = {};
+  for (const a of ABIL) ab[a] = { base: +st.base[a] || 0, bg: 0, asi: 0, feat: 0 };
+  for (const [a, v] of Object.entries(st.background.asi || {})) if (ab[a]) ab[a].bg += +v || 0;
+  for (const row of rows) {
+    const a = row.lv.asi;
+    if (row.charLevel < before && a?.mode === 'asi') for (const [k, v] of Object.entries(a.ab || {})) if (ab[k]) ab[k].asi += +v || 0;
+  }
+  for (const f of feats) {
+    if (!((f.atLevel || 0) < before)) continue;
+    for (const abl of f.data?.ability || []) {
+      for (const [k, v] of Object.entries(abl)) if (ab[k] && typeof v === 'number') ab[k].feat += v;
+      if (abl.choose) {
+        const pick = f.choices?.ability;
+        if (pick && ab[pick]) ab[pick].feat += abl.choose.amount || 1;
+      }
+    }
+  }
+  for (const a of ABIL) {
+    const t = ab[a];
+    t.total = Math.min(20, t.base + t.bg + t.asi + t.feat);
+    t.mod = mod(t.total);
+  }
+  return ab;
+}
+// Scores just before the character reaches `charLevel` (multiclass and feat prerequisites)
+export function abilitiesBefore(db, st, d, charLevel) {
+  return sumAbilities(st, d.levelRows, d.feats, charLevel);
 }
 
 // Background feat options: [{fixed:{name,source,variant}} | {list:'originFeats'|'darkGifts'|'pactFeats'|'blessings'}]
@@ -486,14 +605,23 @@ function deriveSpells(db, st, out) {
     const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, null);
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
+  // picked options with their own spells (Pact of the Tome, Pact of the Chain, Armor of Shadows...):
+  // owner = the class, shown in the level card where the option was picked (row)
+  for (const row of out.levelRows) for (const picks of Object.values(row.lv.options || {})) for (const sheet of picks || []) {
+    const of = optionFeature(db, sheet);
+    if (!of?.additionalSpells) continue;
+    const r = grantsFrom(of.additionalSpells, out.classLevels[row.clsName], `opt:${sheet}`, null);
+    r.grants.forEach((g) => grants.push({ ...g, owner: row.clsName, label: of.name, row: row.index, optSheet: sheet }));
+  }
   const chosenGrants = st.grants || {};
   for (const g of grants) {
     if (g.fixed) g.fixed = g.fixed.map((n) => findSpell(db, n)?.name || n);
-    g.picked = g.fixed || chosenGrants[g.id] || [];
     g.options = g.choose ? spellFilter(db, g.choose) : g.from ? g.from.map((x) => findSpell(db, x)).filter(Boolean) : [];
     // Spells added to a spellbook (Wizard subclass features) can't be cantrips: cantrips aren't kept in a spellbook
     const bookOwner = out.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
     if (bookOwner && g.kind === 'known') { g.options = g.options.filter((s) => s.level > 0); g.toBook = true; }
+    // a pick that is no longer one of the options (feat or list changed) is dropped
+    g.picked = g.fixed || (chosenGrants[g.id] || []).filter((n) => g.options.some((s) => s.name === n));
   }
   out.grants = grants;
 }
@@ -521,6 +649,11 @@ function validate(db, st, out) {
   if (!st.background.sheet) I.push('ยังไม่ได้เลือก Background');
   if (!st.levels.length) I.push('ยังไม่ได้เพิ่ม Level 1');
   st.levels.forEach((l, i) => { if (!l.cls) I.push(`Level ${i + 1}: ยังไม่ได้เลือก Class`); });
+  if (st.levels.length >= 5) {
+    const mi = LEVEL5_ITEMS.find((x) => x.name === st.magicItem?.name);
+    if (!mi) I.push('Level 5: ยังไม่ได้เลือก Magic Item (แท็บอุปกรณ์)');
+    else if (mi.weapon && !st.magicItem.weapon) I.push('Magic Item: ยังไม่ได้เลือกอาวุธที่เป็น +1');
+  }
   const sp = out.race?._camp;
   if (sp?.chooseVersion && !st.species.version && !sp.options.length) I.push(`Species ${sp.display}: ยังไม่ได้เลือกสาย`);
   if (out.race) {
@@ -558,13 +691,14 @@ function validate(db, st, out) {
     if (JSON.stringify(v) !== JSON.stringify(STANDARD_ARRAY)) I.push('Standard Array ต้องใช้ 15, 14, 13, 12, 10, 8 อย่างละครั้ง');
   }
   for (const a of ABIL) if (out.ab[a].base + out.ab[a].bg + out.ab[a].asi + out.ab[a].feat > 20) I.push(`${ABIL_FULL[a]} เกิน 20`);
-  // multiclass prerequisites
+  // multiclass prerequisites: scores the character has just before that level
   out.levelRows.forEach((row, i) => {
     if (i === 0) return;
     const prevClasses = out.levelRows.slice(0, i).map((r) => r.clsName);
     if (!prevClasses.includes(row.clsName)) {
+      const abBefore = abilitiesBefore(db, st, out, row.charLevel);
       for (const c of [...new Set([...prevClasses, row.clsName])]) {
-        const ok = meetsPrimary(getClass(db, c), out.ab);
+        const ok = meetsPrimary(getClass(db, c), abBefore);
         if (!ok) I.push(`Level ${row.charLevel}: Multiclass ต้องมีค่า ${primaryText(getClass(db, c))} อย่างน้อย 13 (${c})`);
       }
     }
@@ -581,8 +715,24 @@ function validate(db, st, out) {
       if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เตรียม Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
     }
   }
-  for (const g of out.grants) if (g.choose && (g.picked?.length || 0) < g.count) I.push(`${g.label}: ยังเลือก Spell ไม่ครบ`);
+  for (const g of out.grants) if ((g.choose || g.from) && (g.picked?.length || 0) < g.count) I.push(`${g.label}: ยังเลือก Spell ไม่ครบ`);
   for (const o of out.optionals) if (o.chosen.length < o.count) I.push(`${o.cls}: ${o.name} ยังเลือกไม่ครบ (${o.chosen.length}/${o.count})`);
+  // prerequisites of picked options (invocations...): judged at the final level of that class
+  for (const row of out.levelRows) for (const [name, picks] of Object.entries(row.lv.options || {})) for (const sheet of picks || []) {
+    const of = optionFeature(db, sheet);
+    if (!of?.prerequisite) continue;
+    const r = checkPrereq(db, st, out, of.prerequisite, { charLevel: out.level, cls: row.clsName, classLevel: out.classLevels[row.clsName] });
+    if (!r.ok) I.push(`${sheet}: ไม่ผ่านเงื่อนไข (${r.why})`);
+  }
+  // feats: prerequisites, fighting style class limits, feats from options
+  for (const f of out.feats) {
+    if (f.fs) { const a = fsAllowed(f.data, f.cls); if (!a.ok) I.push(`Fighting Style ${f.name}: ${a.why}`); }
+    if (!f.data?.prerequisite || (f.slot === 'bg' && !f.chosen)) continue;
+    const r = checkPrereq(db, st, out, f.data.prerequisite, { charLevel: slotLevel(f.slot, out), slot: f.slot });
+    if (!r.ok) I.push(`Feat ${f.name} (${f.from}): ไม่ผ่านเงื่อนไข (${r.why})`);
+  }
+  for (const o of out.optFeatSlots) if (!st.optFeats?.[o.sheet]?.feat) I.push(`${o.name}: ยังไม่ได้เลือก Feat`);
+  duplicateChecks(db, st, out);
   out.levelRows.forEach((row) => {
     const lv = row.lv;
     for (const c of levelChoices(db, st, out, row)) {
@@ -590,11 +740,58 @@ function validate(db, st, out) {
       if (c.type === 'expertise' && (lv.expertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise ไม่ครบ`);
       if (c.type === 'order' && !lv.order) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.name}`);
       if (c.type === 'fightingStyle' && !lv.fightingStyle) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Fighting Style`);
+      if (c.type === 'mastery' && (lv.mastery || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Weapon Mastery ไม่ครบ (${(lv.mastery || []).length}/${c.count})`);
+      if (c.type === 'bonusSkills' && (lv.bonusSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก ${c.feature} ไม่ครบ`);
+      // "skill or language" subclasses: the language choice reports the shared count
+      if (c.type === 'subSkills' && !c.orLanguage && (lv.subSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก Subclass ${c.sub} ไม่ครบ (${(lv.subSkills || []).length}/${c.count})`);
+      if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
     }
     if (row.classLevel === subclassLevel(row.cls) && !lv.subclass) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Subclass ของ ${row.clsName}`);
     if (isAsiLevel(row.cls, row.classLevel) && !(lv.asi?.mode === 'feat' ? lv.asi.feat : Object.values(lv.asi?.ab || {}).reduce((a, b) => a + (+b || 0), 0) === 2)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ASI หรือ Feat`);
   });
 }
+// Same feat twice, same cantrip twice, same spell twice in a spellbook, preparing an always-prepared spell
+function duplicateChecks(db, st, out) {
+  const I = out.issues;
+  const byFeat = {};
+  for (const f of out.feats) if (f.source) (byFeat[featKey(f)] = byFeat[featKey(f)] || []).push(f);
+  for (const fs of Object.values(byFeat)) {
+    if (fs.length < 2) continue;
+    const fd = fs[0].data; const name = fs[0].name;
+    if (!fd?.repeatable) { I.push(`Feat ${name} เลือกซ้ำ (${fs.map((f) => f.from).join(', ')}) Feat นี้รับได้ครั้งเดียว`); continue; }
+    if ((fd.additionalSpells || []).filter((o) => o.name).length > 1) {
+      const lists = fs.map(featListKey);
+      if (new Set(lists).size < lists.length) I.push(`Feat ${name} เลือกซ้ำได้ แต่ต้องใช้รายชื่อ Spell คนละ Class กัน`);
+    }
+  }
+  // cantrips: class picks + every grant
+  const cantrips = {};
+  const addC = (n, from, chosen) => { (cantrips[n] = cantrips[n] || []).push({ from, chosen }); };
+  for (const c of out.spellcasting) for (const n of c.chosen.cantrips) addC(n, c.cls, true);
+  for (const g of out.grants) for (const n of g.picked || []) if (db.spellByName.get(norm(n))?.level === 0) addC(n, g.label, !g.fixed);
+  for (const [n, xs] of Object.entries(cantrips)) {
+    if (xs.length < 2) continue;
+    const txt = `Cantrip ${n} ซ้ำกัน (${xs.map((x) => x.from).join(', ')})`;
+    if (xs.some((x) => x.chosen)) I.push(`${txt} ให้เปลี่ยนตัวที่เลือกเองเป็น Cantrip อื่น`);
+    else out.warnings.push(`${txt} ทั้งสองที่ให้มาเอง DM ตรวจว่าให้เปลี่ยนเป็นตัวอื่นได้ไหม`);
+  }
+  // spellbook (Wizard): class picks + grants written into the book
+  for (const c of out.spellcasting.filter((x) => x.bookMax)) {
+    const names = [...c.chosen.book, ...out.grants.filter((g) => g.owner === c.cls && g.toBook).flatMap((g) => g.picked || [])];
+    const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+    for (const n of dup) I.push(`${c.cls}: Spell ${n} อยู่ในตำราเวทซ้ำ ให้เลือก Spell อื่นแทน`);
+  }
+  // the same leveled spell picked in two grant pickers (spellbook ones are checked above)
+  const leveled = {};
+  for (const g of out.grants) if (!g.fixed && !g.toBook) for (const n of g.picked || []) if (db.spellByName.get(norm(n))?.level > 0) (leveled[n] = leveled[n] || []).push(g.label);
+  for (const [n, xs] of Object.entries(leveled)) if (xs.length > 1) I.push(`Spell ${n} เลือกซ้ำ (${xs.join(', ')}) ให้เลือก Spell อื่นแทน`);
+  // prepared spells that are already always prepared for the same class
+  for (const c of out.spellcasting) {
+    const always = new Set(out.grants.filter((g) => g.owner === c.cls && g.kind === 'prepared').flatMap((g) => g.picked || []));
+    for (const n of c.chosen.prepared) if (always.has(n)) I.push(`${c.cls}: ${n} เตรียมไว้เสมออยู่แล้ว ไม่ต้องนับในช่องเตรียม ให้เลือก Spell อื่นแทน`);
+  }
+}
+
 export function meetsPrimary(cls, ab) {
   const pa = cls?.primaryAbility || [];
   if (!pa.length) return true;
@@ -637,7 +834,391 @@ export function levelChoices(db, st, d, row) {
     const db_ = ci.book ? (ci.book[cl - 1] || 0) : 0;
     if (dc > 0 || dp > 0 || db_ > 0) ch.push({ type: 'spells', cantrips: dc, prepared: dp, book: db_, listClass: ci.listClass, maxLevel: maxSpellLevel(ci.prog, cl), prog: ci.prog });
   }
+  // Weapon Mastery added at this level; text-only class skills (Primal Knowledge); what the subclass picked here gives
+  if (d.mastery?.perRow?.[row.index]) ch.push({ type: 'mastery', count: d.mastery.perRow[row.index] });
+  for (const tg of CLASS_TEXT_GRANTS) if (tg.cls === row.clsName && tg.level === cl && tg.skills) ch.push({ type: 'bonusSkills', count: tg.skills.count, from: tg.skills.from === 'class' ? classSkillList(cls) : tg.skills.from, feature: tg.feature });
+  const sg = subclassGrants(db, row.clsName, row.lv.subclass);
+  if (sg?.skills?.choose) {
+    const orLang = sg.skills.orLanguage ? d.langChoices?.find((c) => c.id === `sub:${row.clsName}|or`)?.picked.length || 0 : 0;
+    const from = sg.skills.from === 'any' || !sg.skills.from ? null : sg.skills.from === 'class' ? classSkillList(cls) : [].concat(sg.skills.from).map(skillName);
+    ch.push({ type: 'subSkills', count: Math.max(0, sg.skills.choose - orLang), total: sg.skills.choose, from, expertise: !!sg.skills.expertise, orLanguage: !!sg.skills.orLanguage, sub: row.lv.subclass });
+  }
+  if (sg?.expertise?.choose) ch.push({ type: 'subExpertise', count: sg.expertise.choose, from: sg.expertise.from || null, sub: row.lv.subclass });
   return ch;
+}
+
+// ---------- tools, languages, Weapon Mastery, subclass grants ----------
+// Class features that give languages or skills but exist only as text in 5eTools (the GM can add rows here).
+// langs: {fixed, choose} -> d.extraLanguages / d.langChoices (id `feature:<Class><level>`); skills -> levels[i].bonusSkills
+export const CLASS_TEXT_GRANTS = [
+  { cls: 'Rogue', level: 1, feature: "Thieves' Cant", langs: { fixed: ["Thieves' Cant"], choose: 1 } },
+  { cls: 'Druid', level: 1, feature: 'Druidic', langs: { fixed: ['Druidic'] } },
+  { cls: 'Ranger', level: 2, feature: 'Deft Explorer', langs: { choose: 2 } },
+  { cls: 'Barbarian', level: 3, feature: 'Primal Knowledge', skills: { count: 1, from: 'class' } },
+];
+// What a subclass gives (site/data/subclass_grants.json, from the owner's table): {skills, tools, languages, expertise, proficiencies, notes}
+export const subclassGrants = (db, cls, sheet) => (sheet && db.campaign.subclassGrants?.[`${cls}|${sheet}`]) || null;
+export const classSkillList = (cls) => (cls?.startingProficiencies?.skills || []).find((s) => s.choose)?.choose.from.map(skillName) || SKILLS.map((s) => s.name);
+
+export const TOOL_TYPES = { AT: "Artisan's Tools", INS: 'Musical Instrument', GS: 'Gaming Set', T: 'Tool อื่น' };
+const GENERIC_TOOLS = { "artisan's tools": 'AT', artisan: 'AT', 'musical instrument': 'INS', 'gaming set': 'GS', gaming: 'GS' };
+// PHB'24 tools: items of type AT / INS / GS / T
+export function toolItems(db) {
+  if (!db._tools) db._tools = db.items.filter((i) => i.source === 'XPHB' && TOOL_TYPES[String(i.type || '').split('|')[0]])
+    .map((i) => ({ name: i.name, type: String(i.type).split('|')[0] })).sort((a, b) => a.name.localeCompare(b.name));
+  return db._tools;
+}
+const toolsOfType = (db, ty) => toolItems(db).filter((t) => !ty || t.type === ty).map((t) => t.name);
+const toolName = (db, k) => { const n = String(k).split('|')[0]; return toolItems(db).find((t) => norm(t.name) === norm(n))?.name || title(n); };
+const langName = (db, k) => { const n = String(k).split('|')[0]; return db.campaign.languages.find((l) => norm(l) === norm(n)) || title(n); };
+// One 5eTools toolProficiencies object -> fixed names, vehicles, choices
+function toolBlock(db, b) {
+  const r = { fixed: [], vehicles: [], choose: [], nonPhb: [] };
+  const any = { any: [null, 'Tool ใดก็ได้'], anyArtisansTool: ['AT', "Artisan's Tools"], anyMusicalInstrument: ['INS', 'Musical Instrument'], anyGamingSet: ['GS', 'Gaming Set'] };
+  for (const [k, v] of Object.entries(b || {})) {
+    const kk = String(k).split('|')[0].toLowerCase();
+    if (any[k]) r.choose.push({ count: +v || 1, options: toolsOfType(db, any[k][0]), what: any[k][1] });
+    else if (k === 'choose') {
+      const from = [].concat(v.from || []);
+      r.choose.push({ count: v.count || 1, options: [...new Set(from.flatMap((x) => (GENERIC_TOOLS[String(x).toLowerCase()] ? toolsOfType(db, GENERIC_TOOLS[String(x).toLowerCase()]) : [toolName(db, x)])))], what: from.map((x) => title(String(x).split('|')[0])).join(' / ') });
+    } else if (v !== true) continue;
+    else if (/^vehicles?\b/.test(kk)) r.vehicles.push(title(kk));
+    else if (GENERIC_TOOLS[kk]) r.choose.push({ count: 1, options: toolsOfType(db, GENERIC_TOOLS[kk]), what: TOOL_TYPES[GENERIC_TOOLS[kk]] });
+    else { const n = toolName(db, k); r.fixed.push(n); if (!toolItems(db).some((t) => t.name === n)) r.nonPhb.push(n); }
+  }
+  return r;
+}
+// A toolProficiencies array: several objects = either/or (Monk, Courtier, Pioneer). When every branch gives one tool
+// they become one choice of 1 from all branches; otherwise the first branch is used and the DM checks.
+function toolBlocks(db, arr) {
+  const bs = [].concat(arr || []).map((b) => toolBlock(db, b));
+  if (bs.length <= 1) return { ...(bs[0] || toolBlock(db, {})), either: false };
+  const units = (b) => b.fixed.length + b.vehicles.length + b.choose.reduce((a, c) => a + c.count, 0);
+  if (bs.every((b) => units(b) === 1 && !b.vehicles.length)) {
+    return { fixed: [], vehicles: [], nonPhb: [], either: true,
+      choose: [{ count: 1, options: [...new Set(bs.flatMap((b) => [...b.fixed, ...b.choose.flatMap((c) => c.options)]))], what: bs.map((b) => b.fixed[0] || b.choose[0].what).join(' หรือ ') }] };
+  }
+  return { ...bs[0], either: 'first' };
+}
+// languageProficiencies: several objects = either/or (Cult of the Dragon Initiate: Draconic or any one) -> one choice, first branch preselected.
+// "common" and "other" are skipped (Common is known by everyone; "other" is the species language the two base picks cover).
+function langBlocks(db, arr) {
+  const one = (b) => {
+    const r = { fixed: [], choose: [] };
+    for (const [k, v] of Object.entries(b || {})) {
+      if (['any', 'anyStandard', 'anyExotic'].includes(k)) r.choose.push({ count: +v || 1, options: null, what: 'ภาษาใดก็ได้' });
+      else if (k === 'choose') { const from = [].concat(v.from || []).filter((x) => x !== 'other'); r.choose.push({ count: v.count || 1, options: from.length ? from.map((x) => langName(db, x)) : null, what: from.map((x) => langName(db, x)).join(' / ') || 'ภาษาใดก็ได้' }); }
+      else if (v === true && !['common', 'other'].includes(String(k).toLowerCase())) r.fixed.push(langName(db, k));
+    }
+    return r;
+  };
+  const bs = [].concat(arr || []).map(one);
+  if (bs.length <= 1) return bs[0] || one({});
+  const def = bs[0].fixed.slice(0, 1);
+  const opts = bs.some((b) => b.choose.some((c) => !c.options)) ? null : [...new Set(bs.flatMap((b) => [...b.fixed, ...b.choose.flatMap((c) => c.options)]))];
+  return { fixed: [], choose: [{ count: 1, options: opts, what: bs.map((b) => b.fixed[0] || b.choose[0]?.what).filter(Boolean).join(' หรือ '), def }] };
+}
+
+// Tools (st.tools[id]) and extra languages (st.langs[id]) from background, species (tools), classes, feats,
+// class text grants and subclasses. Choices: {id, label, what, count, options, picked, owner, row?, slot?, shared?}.
+// owner: 'bg' | 'species' | 'class' | 'feat' | 'feature' | 'sub'; row = level-card index; slot = feat slot.
+function deriveProficiencies(db, st, out) {
+  const T = (out.tools = []); const V = (out.vehicles = []); const TC = (out.toolChoices = []);
+  const L = (out.extraLanguages = []); const LC = (out.langChoices = []);
+  out.subclassProfs = [];
+  const allLangs = db.campaign.languages;
+  const addTools = (prefix, label, arr, place, swap) => {
+    const b = toolBlocks(db, arr);
+    if (b.either === 'first') out.warnings.push(`${label}: เลือก Tool ได้หลายแบบ ตัวสร้างใช้แบบแรก DM ตรวจ`);
+    let n = 0;
+    for (const name of b.fixed) {
+      // campaign rule C05: a background tool from another book may be swapped for any PHB'24 tool
+      if (swap && b.nonPhb.includes(name)) TC.push({ id: `${prefix}|${n++}`, label, what: `${name} หรือ Tool ใดก็ได้จาก PHB'24 (กฎ C05)`, count: 1, options: [name, ...toolsOfType(db)], def: [name], ...place });
+      else T.push({ name, from: label, ...place });
+    }
+    for (const v of b.vehicles) V.push({ name: v, from: label, ...place });
+    for (const c of b.choose) TC.push({ id: `${prefix}|${n++}`, label, what: c.what, count: c.count, options: c.options, ...place });
+  };
+  const addLangs = (prefix, label, blk, place) => {
+    for (const name of blk.fixed) L.push({ name, from: label, ...place });
+    blk.choose.forEach((c, n) => LC.push({ id: prefix.startsWith('feature:') ? prefix : `${prefix}|${n}`, label, what: c.what, count: c.count, options: c.options || allLangs, def: c.def, ...place }));
+  };
+  // background (tools may be swapped, C05) and species (tools only: species languages are the two base picks, C07)
+  if (out.bg) {
+    const label = `Background ${out.bg._camp?.display || out.bg.name}`;
+    addTools('bg', label, out.bg.toolProficiencies, { owner: 'bg' }, true);
+    addLangs('bg', label, langBlocks(db, out.bg.languageProficiencies), { owner: 'bg' });
+  }
+  if (out.race) addTools('species', `Species ${out.race._camp?.display || out.race.name}`, out.race.toolProficiencies, { owner: 'species' });
+  // classes: the first class uses startingProficiencies, later ones multiclassing.proficienciesGained
+  out.classOrder.forEach((c, i) => {
+    const cls = getClass(db, c);
+    const sp = i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained;
+    const row = out.levelRows.find((r) => r.clsName === c && r.classLevel === 1);
+    addTools(`cls:${c}`, c, sp?.toolProficiencies, { owner: 'class', row: row?.index });
+  });
+  // feats (Crafter, Musician, Prodigy...; Skilled: 3 picks shared between skills and tools)
+  for (const f of out.feats) {
+    const place = { owner: 'feat', slot: f.slot };
+    addTools(`feat:${f.slot}`, `Feat ${f.name}`, f.data?.toolProficiencies, place);
+    addLangs(`feat:${f.slot}`, `Feat ${f.name}`, langBlocks(db, f.data?.languageProficiencies), place);
+    const stl = f.data?.skillToolLanguageProficiencies?.[0]?.choose?.[0];
+    if (stl?.from?.includes('anyTool')) {
+      const total = stl.count || 1; const used = (f.choices?.skills || []).length;
+      TC.push({ id: `feat:${f.slot}|stl`, label: `Feat ${f.name}`, what: 'Tool ใดก็ได้ (แทน Skill)', count: Math.max(0, total - used), options: toolsOfType(db), shared: { total, other: used, what: ' Skill หรือ Tool ' }, ...place });
+    }
+  }
+  // class features that exist only as text (Thieves' Cant, Druidic, Deft Explorer)
+  for (const row of out.levelRows) for (const tg of CLASS_TEXT_GRANTS) {
+    if (tg.cls !== row.clsName || tg.level !== row.classLevel || !tg.langs) continue;
+    addLangs(`feature:${tg.cls}${tg.level}`, `${tg.cls} ${tg.level}: ${tg.feature}`, { fixed: tg.langs.fixed || [], choose: tg.langs.choose ? [{ count: tg.langs.choose, options: null, what: 'ภาษาใดก็ได้' }] : [] }, { owner: 'feature', row: row.index });
+  }
+  // subclasses (owner's table): tools, languages, "a skill or a language" (Cavalier, Samurai), armor/weapon proficiencies
+  for (const row of out.levelRows) {
+    const g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
+    const label = `${row.clsName} (${row.lv.subclass})`; const place = { owner: 'sub', row: row.index };
+    const pre = `sub:${row.clsName}`;
+    if (g.tools) {
+      const from = [].concat(g.tools.from || []);
+      const opts = !from.length ? toolsOfType(db) : from.flatMap((x) => (GENERIC_TOOLS[String(x).toLowerCase()] ? toolsOfType(db, GENERIC_TOOLS[String(x).toLowerCase()]) : [toolName(db, x)]));
+      for (const name of g.tools.fixed || []) T.push({ name: toolName(db, name), from: label, ...place });
+      if (g.tools.choose) TC.push({ id: `${pre}|0`, label, what: !from.length ? 'Tool ใดก็ได้' : from.map((x) => TOOL_TYPES[GENERIC_TOOLS[String(x).toLowerCase()]] || x).join(' / '), count: g.tools.choose, options: [...new Set(opts)], ...place });
+    }
+    if (g.languages) addLangs(pre, label, { fixed: (g.languages.fixed || []).map((x) => langName(db, x)), choose: g.languages.choose ? [{ count: g.languages.choose, options: null, what: 'ภาษาใดก็ได้' }] : [] }, place);
+    if (g.skills?.orLanguage) {
+      const total = g.skills.choose || 1; const used = (row.lv.subSkills || []).length;
+      LC.push({ id: `${pre}|or`, label, what: 'ภาษาใดก็ได้ (แทน Skill)', count: Math.max(0, total - used), options: allLangs, shared: { total, other: used, what: ' Skill หรือภาษา' }, ...place });
+    }
+    if (g.proficiencies?.length) {
+      out.subclassProfs.push({ cls: row.clsName, sub: row.lv.subclass, items: g.proficiencies, row: row.index });
+      out.warnings.push(`${label} ได้ proficiency ${g.proficiencies.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
+    }
+  }
+  // picks: keep only ones still in the options (source changed), no more than the count; C05 swap starts on the book tool
+  const resolve = (cs, picks, list, kind) => {
+    for (const c of cs) {
+      c.picked = [...new Set((picks?.[c.id] ?? c.def ?? []).filter((n) => c.options.includes(n)))].slice(0, Math.max(0, c.count));
+      for (const n of c.picked) list.push({ name: n, from: c.label, id: c.id, owner: c.owner, row: c.row, slot: c.slot });
+      if (c.picked.length < c.count) out.issues.push(c.shared ? `${c.label}: ยังเลือก${c.shared.what}ไม่ครบ (${c.shared.other + c.picked.length}/${c.shared.total})` : `${c.label}: ยังเลือก${kind}ไม่ครบ (${c.picked.length}/${c.count})`);
+    }
+  };
+  resolve(TC, st.tools, T, ' Tool ');
+  resolve(LC, st.langs, L, 'ภาษา');
+  // duplicates: a picked one must change (issue); two fixed ones -> the DM decides (warning)
+  const dupes = (list, kind) => {
+    const by = {};
+    for (const x of list) (by[norm(x.name)] = by[norm(x.name)] || []).push(x);
+    for (const xs of Object.values(by)) {
+      if (xs.length < 2) continue;
+      const txt = `${kind} ${xs[0].name} ซ้ำกัน (${xs.map((x) => x.from).join(', ')})`;
+      if (xs.some((x) => x.id)) out.issues.push(`${txt} ให้เปลี่ยนตัวที่เลือกเองเป็น ${kind} อื่น`);
+      else out.warnings.push(`${txt} ทั้งสองที่ให้มาเอง DM ตรวจว่าให้เลือก ${kind} อื่นแทนได้ไหม`);
+    }
+  };
+  dupes(T, 'Tool');
+  dupes([{ name: 'Common', from: 'ภาษาพื้นฐาน' }, ...(st.languages || []).filter(Boolean).map((n) => ({ name: n, from: 'ภาษาที่เลือกในหน้า Species', id: 'base' })), ...L], 'ภาษา');
+}
+// Things another source already gives (picker rows show them disabled)
+export function toolTaken(d, id) {
+  const m = new Map();
+  for (const t of d.tools) if (t.id !== id && !m.has(t.name)) m.set(t.name, t.from);
+  return m;
+}
+export function langTaken(st, d, id) {
+  const m = new Map([['Common', 'ทุกคนรู้']]);
+  for (const n of (st.languages || []).filter(Boolean)) if (!m.has(n)) m.set(n, 'ภาษาที่เลือกในหน้า Species');
+  for (const t of d.extraLanguages) if (t.id !== id && !m.has(t.name)) m.set(t.name, t.from);
+  return m;
+}
+// Forget tool / language picks whose id starts with `prefix` (when their source changes)
+export function clearPicks(st, prefix) {
+  for (const k of ['tools', 'langs']) for (const id of Object.keys(st[k] || {})) if (id.startsWith(prefix)) delete st[k][id];
+}
+
+// Weapons that have a mastery property (PHB'24 weapons; the Staff focus copies and Psychic Blade are left out)
+export function masteryWeapons(db) {
+  if (!db._mastery) db._mastery = db.items.filter((i) => i.source === 'XPHB' && i.weaponCategory && ['M', 'R'].includes(String(i.type || '').split('|')[0]) && i.mastery?.length && i.mastery.every((m) => typeof m === 'string'))
+    .map((i) => ({ name: i.name, mastery: i.mastery.map((m) => m.split('|')[0]).join('/'), category: i.weaponCategory, ranged: String(i.type).startsWith('R'),
+      props: (i.property || []).map((p) => String(typeof p === 'string' ? p : p.uid).split('|')[0]) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return db._mastery;
+}
+const WPROP = { finesse: 'F', light: 'L', heavy: 'H', reach: 'R', thrown: 'T', versatile: 'V', 'two-handed': '2H', ammunition: 'A', loading: 'LD' };
+// Weapon proficiency test from every class (first: startingProficiencies, later: multiclassing), weapon feats and subclass lines
+function weaponProfTest(db, out) {
+  const rules = [];
+  const add = (s) => {
+    const t = String(s); const cat = /\bmartial\b/i.test(t) ? 'martial' : /\bsimple\b/i.test(t) ? 'simple' : null;
+    const filt = t.match(/property=([a-z;-]+)/i);
+    if (filt && cat) { const ps = filt[1].split(';').map((p) => WPROP[p.toLowerCase()]).filter(Boolean); rules.push((w) => w.category === cat && w.props.some((p) => ps.includes(p))); return; }
+    if (cat && /^(simple|martial)( weapons?)?$/i.test(t.trim())) { rules.push((w) => w.category === cat); return; }
+    const nm = norm(untag(t)); rules.push((w) => norm(w.name) === nm || norm(w.name) + 's' === nm);
+  };
+  out.classOrder.forEach((c, i) => {
+    const cls = getClass(db, c);
+    const sp = i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained;
+    for (const w of sp?.weapons || []) add(typeof w === 'string' ? w : w.proficiency || '');
+  });
+  for (const f of out.feats) for (const o of f.data?.weaponProficiencies || []) for (const [k, v] of Object.entries(o)) if (v === true) add(k);
+  for (const p of out.subclassProfs || []) for (const x of p.items) add(x);
+  return (w) => rules.some((r) => r(w));
+}
+// Weapon Mastery: count = the larger count of the mastery classes at their levels (PHB is silent on multiclass);
+// levels[i].mastery holds the weapons picked at the level that adds masteries.
+function deriveMastery(db, st, out) {
+  const ms = out.classOrder.filter((c) => getClass(db, c)?.itemMasteriesProgression);
+  // itemMasteriesProgression holds running totals ({1:2, 4:3, 10:4}): take the value of the highest level reached
+  const at = (prog, lvl) => Object.entries(prog).filter(([k]) => +k <= lvl).sort((a, b) => b[0] - a[0])[0]?.[1] || 0;
+  const total = (upto) => Math.max(0, ...ms.map((c) => at(getClass(db, c).itemMasteriesProgression, out.levelRows.filter((r) => r.clsName === c && r.charLevel <= upto).length)));
+  const perRow = {};
+  for (const row of out.levelRows) { const n = total(row.charLevel) - total(row.charLevel - 1); if (n > 0) perRow[row.index] = n; }
+  const options = masteryWeapons(db).filter(weaponProfTest(db, out));
+  const chosen = out.levelRows.flatMap((r) => (perRow[r.index] ? r.lv.mastery || [] : []));
+  out.mastery = { count: total(Infinity), chosen, options, multi: ms.length > 1, perRow, classes: ms };
+  if (ms.length > 1) out.warnings.push(`Weapon Mastery จาก ${ms.join(' และ ')}: ตัวสร้างใช้จำนวนที่มากกว่า (${out.mastery.count}) และอาวุธที่ถนัดจากทุก Class (PHB ไม่ได้ระบุกรณี Multiclass) DM ตรวจ`);
+  const seen = new Set();
+  for (const n of chosen) {
+    if (!options.some((w) => w.name === n)) out.issues.push(`Weapon Mastery ${n}: ไม่ได้ถนัดอาวุธนี้ ให้เลือกอาวุธอื่น`);
+    if (seen.has(n)) out.issues.push(`Weapon Mastery ${n} เลือกซ้ำ ให้เลือกอาวุธอื่น`);
+    seen.add(n);
+  }
+}
+// "Weapon Mastery: Longsword (Sap), Handaxe (Vex)" (sheet I53 and the summary)
+export function masteryLine(db, d) {
+  if (!d.mastery?.chosen.length) return '';
+  return 'Weapon Mastery: ' + d.mastery.chosen.map((n) => `${n} (${masteryWeapons(db).find((w) => w.name === n)?.mastery || '?'})`).join(', ');
+}
+
+// ---------- spells the character already has (grant pickers disable these) ----------
+// Cantrips from anywhere; leveled spells picked in other grants; for spellbook grants, the class spellbook too.
+export function grantTaken(db, d, g) {
+  const taken = new Map();
+  const add = (n, from) => { if (!taken.has(n)) taken.set(n, from); };
+  const lvl = (n) => db.spellByName.get(norm(n))?.level;
+  for (const c of d.spellcasting) {
+    for (const n of c.chosen.cantrips) add(n, `Cantrip ของ ${c.cls}`);
+    if (g.toBook && c.cls === g.owner) for (const n of c.chosen.book) add(n, `ตำราเวท ${c.cls}`);
+  }
+  for (const x of d.grants) {
+    if (x.id === g.id) continue;
+    for (const n of x.picked || []) if (lvl(n) === 0 || !x.fixed || g.toBook) add(n, x.label);
+  }
+  return taken;
+}
+
+// ---------- prerequisites ----------
+const untag = (t) => String(t ?? '').replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
+const title = (t) => String(t).replace(/(^|[\s(-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+// Readable judgement of a 5eTools `prerequisite` array (alternatives, any one is enough).
+// ctx = {charLevel, cls, classLevel, slot}. Feats use their slot level; invocations the final level of the class.
+// Returns {ok, text, unknown: [parts the program cannot judge = DM checks], why: failing parts}
+export function checkPrereq(db, st, d, prerequisite, ctx = {}) {
+  const alts = [].concat(prerequisite || []).filter((p) => p && typeof p === 'object');
+  if (!alts.length) return { ok: true, text: '', unknown: [], why: '' };
+  const charLevel = ctx.charLevel ?? d.level;
+  const classLevelOf = (name) => (ctx.cls && norm(name) === norm(ctx.cls) && ctx.classLevel != null ? ctx.classLevel
+    : d.levelRows.filter((r) => norm(r.clsName) === norm(name) && r.charLevel <= charLevel).length);
+  const ab = ctx.cls ? d.ab : abilitiesBefore(db, st, d, charLevel);
+  const otherFeats = d.feats.filter((f) => !ctx.slot || f.slot !== ctx.slot);
+  const optNames = d.levelRows.flatMap((r) => Object.values(r.lv.options || {}).flat()).map((x) => norm(String(x).split(': ').slice(1).join(': ') || x));
+  const knownSpells = () => new Set([...d.spellcasting.flatMap((c) => [...c.chosen.cantrips, ...c.chosen.book, ...c.chosen.prepared]), ...d.grants.flatMap((g) => g.picked || [])].map(norm));
+  const features = () => {
+    const n = new Set();
+    for (const r of d.levelRows) {
+      if (r.charLevel > charLevel) continue;
+      for (const f of classFeaturesAt(db, r.cls, r.classLevel)) n.add(norm(f.ref.split('|')[0]));
+      const sc = r.lv.subclass ? getSubclass(db, r.clsName, r.lv.subclass) : d.subclasses[r.clsName];
+      for (const f of subclassFeaturesAt(db, sc, r.classLevel)) n.add(norm(f.ref.split('|')[0]));
+    }
+    for (const e of d.race?.entries || []) if (e?.name) n.add(norm(e.name));
+    for (const f of otherFeats) n.add(norm(f.name));
+    return n;
+  };
+  const raceNames = [d.race?.name, d.race?._camp?.race, d.race?._camp?.display, d.race?._subName, d.race?._versionName].filter(Boolean).map(norm);
+  const raceSheet = d.race?._camp?.sheet || '';
+  const part = (k, v) => {
+    switch (k) {
+      case 'level': {
+        if (typeof v === 'number') return ctx.cls ? { text: `${ctx.cls} Level ${v}`, ok: classLevelOf(ctx.cls) >= v } : { text: `Level ${v}`, ok: charLevel >= v };
+        if (!v.class) return { text: `Level ${v.level}`, ok: charLevel >= v.level };
+        const out = { text: `${v.class.name} Level ${v.level}`, ok: classLevelOf(v.class.name) >= v.level };
+        if (v.subclass) { out.text += ` (${v.subclass.name})`; out.ok = out.ok && norm(d.subclasses[v.class.name]?.name || '').includes(norm(v.subclass.name)); }
+        return out;
+      }
+      case 'ability': {
+        const alts2 = [].concat(v);
+        return { text: alts2.map((o) => Object.entries(o).map(([a, n]) => `${ABIL_SHORT[a] || a} ${n}`).join(' และ ')).join(' หรือ '), ok: alts2.some((o) => Object.entries(o).every(([a, n]) => (ab[a]?.total || 0) >= n)) };
+      }
+      case 'feat': return { text: 'Feat ' + v.map((x) => title(String(x).split('|')[2] || String(x).split('|')[0])).join(' หรือ '), ok: v.some((x) => { const nm = norm(String(x).split('|')[0].split(';')[0].replace(/\(.*\)/, '')); return otherFeats.some((f) => norm(f.name) === nm); }) };
+      case 'race': {
+        const special = v.filter((r) => r.displayEntry && !/@race/.test(r.displayEntry));
+        const ok = v.some((r) => (raceNames.includes(norm(r.name)) || new RegExp(`\\b${String(r.name).replace(/[^\w ]/g, '.')}\\b`, 'i').test(raceSheet))
+          && (!r.subrace || raceNames.concat(norm(raceSheet)).some((x) => x.includes(norm(r.subrace)))));
+        return { text: 'Species ' + v.map((r) => untag(r.displayEntry) || title(r.name + (r.subrace ? ` (${r.subrace})` : ''))).join(' หรือ '), ok: ok ? true : special.length ? null : false };
+      }
+      case 'background': return { text: 'Background ' + v.map((b) => b.name).join(' หรือ '), ok: v.some((b) => [d.bg?.name, d.bg?._camp?.display].map(norm).includes(norm(b.name))) };
+      case 'feature': { const n = features(); return { text: v.join(' หรือ '), ok: v.some((x) => n.has(norm(x))) }; }
+      case 'spellcasting': case 'spellcasting2020': case 'spellcastingFeature': case 'spellcastingPrepared':
+        return { text: k === 'spellcasting' ? 'ร่าย Spell ได้อย่างน้อย 1 อย่าง' : 'มี Spellcasting หรือ Pact Magic', ok: d.spellcasting.length > 0 || (k === 'spellcasting' && d.grants.some((g) => g.picked?.length)) };
+      case 'proficiency': {
+        const armor = new Set([...d.armorProf.map(norm), ...d.feats.flatMap((f) => (f.data?.armorProficiencies || []).flatMap((x) => Object.keys(x))).map(norm)]);
+        const weapons = d.weaponProf.map(norm);
+        const one = (p) => Object.entries(p).map(([t, x]) => {
+          const xs = [].concat(x);
+          if (t === 'armor') return { text: `ใช้เกราะ ${xs.join('/')} เป็น`, ok: xs.some((a) => [...armor].some((h) => h.includes(norm(a)))) };
+          if (t === 'weapon' || t === 'weaponGroup') return { text: `ใช้อาวุธ ${xs.join('/')} เป็น`, ok: xs.some((w) => weapons.some((h) => h.includes(norm(w)))) };
+          if (t === 'skill') return { text: `Skill ${xs.map(title).join('/')}`, ok: xs.some((s2) => d.skills[skillName(s2)]?.prof) };
+          if (t === 'tool' && d.tools) return { text: `Tool ${xs.map(title).join('/')}`, ok: xs.some((tl) => d.tools.some((y) => norm(y.name) === norm(tl))) };
+          return { text: `${t} ${xs.map(title).join('/')}`, ok: null };
+        });
+        const rs = v.map((p) => one(p));
+        const okAny = rs.some((r) => r.every((x) => x.ok === true)) ? true : rs.some((r) => r.every((x) => x.ok !== false)) ? null : false;
+        return { text: rs.map((r) => r.map((x) => x.text).join(' และ ')).join(' หรือ '), ok: okAny };
+      }
+      case 'optionalfeature': return { text: v.map((x) => { const nm = String(x).split('|')[0]; return db.optionalfeatures.find((o) => norm(o.name) === norm(nm))?.name || title(nm); }).join(' หรือ '), ok: v.some((x) => optNames.includes(norm(String(x).split('|')[0]))) };
+      case 'pact': return { text: `Pact of the ${v}`, ok: optNames.includes(norm(`Pact of the ${v}`)) };
+      case 'patron': return { text: `Patron ${v}`, ok: Object.values(d.subclasses).some((sc) => sc && (norm(sc.name) === norm(v) || norm(sc.name).includes(norm(String(v).replace(/^the /i, ''))))) };
+      case 'spell': {
+        const ks = knownSpells();
+        return { text: 'รู้ Spell ' + v.map((x) => (typeof x === 'string' ? title(x.split('#')[0].split('|')[0]) : untag(x.entrySummary || x.entry || x.choose))).join(' หรือ '),
+          ok: v.some((x) => (typeof x === 'string' ? ks.has(norm(x.split('#')[0].split('|')[0])) : typeof x.choose === 'string' && spellFilter(db, x.choose).some((sp) => ks.has(norm(sp.name)) && (!/damage/i.test(x.entry || '') || sp.damageInflict?.length)))) };
+      }
+      case 'exclusiveFeatCategory': return { text: `ห้ามมี Feat หมวด ${v.join('/')} อื่นอยู่แล้ว`, ok: !otherFeats.some((f) => [].concat(f.data?.category || []).some((c) => v.includes(c))) };
+      case 'featCategory': return { text: `มี Feat หมวด ${v.join('/')}`, ok: otherFeats.some((f) => [].concat(f.data?.category || []).some((c) => v.includes(c))) };
+      case 'campaign': return { text: `แคมเปญ/โลก ${v.join(' หรือ ')}`, ok: null };
+      case 'item': return { text: `ไอเท็ม: ${v.map(untag).join(' หรือ ')}`, ok: null };
+      case 'other': return { text: untag(v), ok: null };
+      case 'otherSummary': return { text: untag(v.entrySummary || v.entry), ok: null };
+      case 'note': return null;
+      default: return { text: `${k}: ${untag(typeof v === 'string' ? v : JSON.stringify(v).replace(/[{}"[\]]/g, ' '))}`, ok: null };
+    }
+  };
+  const res = alts.map((p) => Object.entries(p).map(([k, v]) => part(k, v)).filter(Boolean));
+  const passes = res.filter((r) => r.every((x) => x.ok !== false));
+  const ok = passes.length > 0;
+  const best = passes.find((r) => r.every((x) => x.ok === true)) || passes[0];
+  const texts = [...new Set(res.map((r) => r.map((x) => x.text).join(', ')))];
+  return {
+    ok, text: texts.join(' หรือ '),
+    unknown: best ? best.filter((x) => x.ok === null).map((x) => x.text) : [],
+    why: ok ? '' : [...new Set(res.map((r) => r.filter((x) => x.ok === false).map((x) => x.text).join(', ')))].join(' หรือ '),
+  };
+}
+
+// ---------- campaign-specific checks (the GM can add rows here) ----------
+// level: 'issue' (must fix) or 'warning' (DM checks). test(d) returns true when the rule is broken.
+const isDwarf = (d) => /dwarf|duergar/i.test([d.race?.name, d.race?._camp?.race, d.race?._camp?.sheet].join(' '));
+const hasOpt = (d, name) => d.levelRows.some((r) => Object.values(r.lv.options || {}).flat().some((x) => norm(String(x).split(': ').slice(1).join(': ')) === norm(name)));
+export const CAMPAIGN_RULES = [
+  { id: 'Battlerager', level: 'issue', test: (d) => d.subclasses.Barbarian?._camp?.shortName === 'Battlerager' && !isDwarf(d),
+    text: 'Path of the Battlerager ต้องเป็น Species เผ่า Dwarf' },
+  { id: 'C03', level: 'warning', test: (d) => d.subclasses.Warlock?._camp?.shortName === 'Hexblade' && hasOpt(d, 'Pact of the Blade'),
+    text: 'Hexblade คู่กับ Pact of the Blade: DM ตรวจตามกฎแคมเปญ C03' },
+];
+function campaignChecks(db, st, out) {
+  for (const r of CAMPAIGN_RULES) if (r.test(out, st, db)) (r.level === 'issue' ? out.issues : out.warnings).push(r.text);
+  // subclasses flagged in the campaign list (existing ⚠️ flag)
+  for (const [c, sc] of Object.entries(out.subclasses)) if (sc?._camp?.warn) out.warnings.push(`${c}: ${sc._camp.name} เป็น Subclass ที่ DM ตรวจละเอียดเป็นพิเศษ`);
 }
 
 export { progAt, ORDERS, EXPERTISE };

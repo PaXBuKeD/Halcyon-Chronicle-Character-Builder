@@ -1,8 +1,9 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
+import { magicItemOf, START5 } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
 // Spell blocks on v2.1: [rows, [bubbleCol, nameCol]...]
@@ -59,26 +60,99 @@ export function buildSheetPayload(db, st, d, equip) {
     else if (!onlyBg) cfg[`C${52 + i}`] = 'Proficient';
   });
 
-  // feats, fighting styles, ASI lines
+  // feats, fighting styles, ASI lines (fighting styles picked as a subclass option, e.g. College of Swords, go here too;
+  // feats that come from an option, e.g. Lessons of the First Ones, as "Feat: X")
   const lines = [];
   for (const row of d.levelRows) {
     if (row.lv.fightingStyle) lines.push(row.lv.fightingStyle.sheet || `Fighting Style: ${row.lv.fightingStyle.name}`);
+    for (const picks of Object.values(row.lv.options || {})) for (const x of picks || []) if (isFightingStyleOption(db, x)) lines.push(x);
     const a = row.lv.asi;
     if (a?.mode === 'asi') lines.push('Ability Score Improvement');
-    if (a?.mode === 'feat' && a.feat) lines.push(`Feat: ${sheetFeatName(db, { ...a.feat, choices: a.featChoices })}`);
+    const lf = d.feats.find((f) => f.slot === `L${row.charLevel}`);
+    if (a?.mode === 'feat' && a.feat) lines.push(`Feat: ${sheetFeatName(db, lf || { ...a.feat, choices: a.featChoices })}`);
+    for (const f of d.feats.filter((x) => x.optSheet && x.atLevel === row.charLevel)) lines.push(`Feat: ${sheetFeatName(db, f)}`);
   }
   lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
-  const others = d.optionals.flatMap((o) => o.chosen);
+  const others = d.optionals.flatMap((o) => o.chosen).filter((x) => !isFightingStyleOption(db, x));
   others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
 
   // languages (Common comes from the species row)
   (st.languages || []).filter(Boolean).forEach((l, i) => { v[`R${46 + i}`] = l; });
+  // languages from class features, background, feats and subclasses: after the two base ones, R48..R56
+  const extraLangs = uniq((d.extraLanguages || []).map((x) => x.name));
+  extraLangs.slice(0, 9).forEach((l, i) => { v[`R${48 + i}`] = l; });
+  // proficiencies: vehicles I51, tools I52, free text I53 (Weapon Mastery, subclass armor/weapon lines, languages past R56)
+  if (d.vehicles?.length) v.I51 = uniq(d.vehicles.map((x) => x.name)).join(', ');
+  if (d.tools?.length) v.I52 = uniq(d.tools.map((x) => x.name)).join(', ');
+  const other = otherProfLines(db, d);
+  if (extraLangs.length > 9) other.push(`ภาษาเพิ่ม: ${extraLangs.slice(9).join(', ')}`);
+  if (other.length) v.I53 = other.join('; ');
 
-  // spells
+  // spells: v2.1 blocks first, the rest of each level continues on the Additional tab (same columns, 79 rows higher)
   const casters = d.spellcasting;
-  if (casters.length) v.C91 = casters[0].listClass === casters[0].cls ? casters[0].cls : casters[0].cls;
-  // Spells a feature always gives (always prepared) go first in each block: feat/species ones, then class/subclass ones.
-  // On the sheet they are bold with a light grey fill, one style for every character (fits any colour theme).
+  if (casters.length) v.C91 = casters[0].cls;
+  const add = {}; const addNotes = {}; const addStyles = {}; const styles = {};
+  const lay = spellLayout(db, d);
+  for (const p of lay.placed) {
+    const [V, N, S] = p.tab === 'Additional' ? [add, addNotes, addStyles] : [v, notes, styles];
+    V[p.nameCell] = p.name; V[p.bubbleCell] = p.bubble;
+    const sp = db.spellByName.get(norm(p.name)); if (sp) N[p.nameCell] = spellNote(sp);
+    if (p.style) { S[p.bubbleCell] = 'always'; S[p.nameCell] = 'always'; }
+  }
+
+  // equipment
+  if (equip) {
+    const armor = []; const weapons = []; const items = [];
+    const mi = equip.magic;
+    // Level 5 magic item: its own rows in Gear Info / Attack Info (added to the campaign sheet), listed first
+    if (mi?.gear) armor.push(mi.gear);
+    if (mi?.attack && (!mi.weapon || st.magicItem?.weapon)) weapons.push(mi.attack);
+    for (const it of equip.items) {
+      if (it.magic) { items.push(it); continue; }
+      if (db.campaign.gear.includes(it.name) && !(mi?.replaces === it.name)) armor.push(it.name); // Shield +1 replaces the plain Shield (AC once)
+      if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
+      items.push(it);
+    }
+    if (mi) {
+      const data = mi.data && (db.itemsByName.get(norm(mi.data)) || []).slice(-1)[0];
+      const basic = mi.weapon ? '+1 bonus to attack and damage rolls made with this magic weapon.' : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '';
+      const text = `Magic Item (Level 5)${mi.r08 ? ' · ปรับในแคมเปญ: ใช้กับ natural weapon ได้ (R08)' : ''}` + (data?.entries ? '\n\n' + entriesToText(data.entries) : basic ? '\n\n' + basic : '');
+      if (mi.gear) notes.AC45 = text;
+      if (mi.attack) notes.R32 = text;
+    }
+    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; });
+    weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; });
+    items.slice(0, 74).forEach((it, i) => { inv[`I${3 + i}`] = it.qty; inv[`J${3 + i}`] = it.name; });
+    inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
+  }
+  // Level 5 start: the sheet has no Downtime cell, so the 40 DT goes into a note on the GP cell
+  const invNotes = {};
+  if (d.level >= 5 && st.start5) invNotes.D12 = dtNote();
+
+  // personality and appearance
+  const D = st.details || {};
+  for (const [k, box] of Object.entries(BOXES)) wrapLines(D[k], box).slice(0, box.lines).forEach((t, i) => { if (t) v[box.cells(i)] = t; });
+  if (D.alignment) v.AJ28 = D.alignment;
+  Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
+    .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
+
+  return {
+    app: 'halcyon-builder', v: 4, featureNotes: featureNotes(db, st, d),
+    cells: { 'v2.1': v, Additional: add, Config: cfg, Inventory: inv },
+    notes: { 'v2.1': notes, Additional: addNotes, Inventory: invNotes },
+    styles: { 'v2.1': styles, Additional: addStyles },
+    overflow: lay.overflow,
+  };
+}
+
+export const dtNote = () => `เริ่มที่ Level 5: ได้ ${START5.dt} DT (Downtime) ชีทไม่มีช่อง DT จึงจดไว้ในหมายเหตุนี้ (${START5.gp} GP ของการเริ่มที่ Level 5 รวมอยู่ในเงินแล้ว)`;
+
+// Where each spell goes: the v2.1 block of its level, then the same block on the Additional tab (rows - 79).
+// Spells a feature always gives (always prepared) go first in each block: feat/species ones, then class/subclass ones.
+// On the sheet they are bold with a light grey fill, one style for every character (fits any colour theme).
+// Returns {placed: [{tab, level, name, nameCell, bubbleCell, bubble, style}], overflow: [{level, names}]}.
+export const ADDITIONAL_OFFSET = 79;
+export function spellLayout(db, d) {
   const RANK = { darkgift: 0, feat: 1, species: 2, class: 3 };
   const byLevel = {};
   const addSpell = (name, prepared, style) => {
@@ -97,56 +171,49 @@ export function buildSheetPayload(db, st, d, equip) {
       else addSpell(n, true, style);
     }
   }
-  for (const c of casters) {
+  for (const c of d.spellcasting) {
     c.chosen.cantrips.forEach((n) => addSpell(n, true, null));
     c.chosen.prepared.forEach((n) => addSpell(n, true, null));
     c.chosen.book.forEach((n) => addSpell(n, c.chosen.prepared.includes(n), null));
   }
-  const styles = {};
+  const placed = []; const overflow = [];
   for (const [lvl, m] of Object.entries(byLevel)) {
-    const blk = SPELL_BLOCKS[lvl]; if (!blk) continue;
-    const cells = blk.cols.flatMap(([b, n]) => blk.rows.map((r) => [b + r, n + r]));
     const list = [...m.entries()].map(([name, x], i) => ({ name, ...x, i }))
       .sort((a, b) => (a.style ? RANK[a.style] : 9) - (b.style ? RANK[b.style] : 9) || a.i - b.i);
-    list.slice(0, cells.length).forEach(({ name, prep, style }, i) => {
-      const [bc, nc] = cells[i];
-      v[nc] = name; v[bc] = +lvl === 0 ? 'c' : prep ? 1 : 0;
-      const sp = db.spellByName.get(norm(name)); if (sp) notes[nc] = spellNote(sp);
-      if (style) { styles[bc] = 'always'; styles[nc] = 'always'; }
+    const blk = SPELL_BLOCKS[lvl];
+    const slots = !blk ? [] : [['v2.1', 0], ['Additional', ADDITIONAL_OFFSET]].flatMap(([tab, off]) =>
+      blk.cols.flatMap(([b, n]) => blk.rows.map((r) => ({ tab, bubbleCell: b + (r - off), nameCell: n + (r - off) }))));
+    list.slice(0, slots.length).forEach(({ name, prep, style }, i) => {
+      placed.push({ ...slots[i], level: +lvl, name, bubble: +lvl === 0 ? 'c' : prep ? 1 : 0, style });
     });
+    if (list.length > slots.length) overflow.push({ level: +lvl, names: list.slice(slots.length).map((x) => x.name) });
   }
+  return { placed, overflow };
+}
+// Thai line for spells that fit in neither block (export tab and summary)
+export const overflowText = (overflow) => (overflow || []).map((o) => `${o.level ? 'Spell Level ' + o.level : 'Cantrip'} เกินช่องในชีท (ทั้ง v2.1 และ Additional): ${o.names.join(', ')} ต้องจดเอง`);
 
-  // equipment
-  if (equip) {
-    const armor = []; const weapons = []; const items = [];
-    for (const it of equip.items) {
-      if (db.campaign.gear.includes(it.name)) armor.push(it.name);
-      if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
-      items.push(it);
-    }
-    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; });
-    weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; });
-    items.slice(0, 74).forEach((it, i) => { inv[`I${3 + i}`] = it.qty; inv[`J${3 + i}`] = it.name; });
-    inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
-  }
-
-  // personality and appearance
-  const D = st.details || {};
-  for (const [k, box] of Object.entries(BOXES)) wrapLines(D[k], box).slice(0, box.lines).forEach((t, i) => { if (t) v[box.cells(i)] = t; });
-  if (D.alignment) v.AJ28 = D.alignment;
-  Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
-    .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
-
-  return { app: 'halcyon-builder', v: 3, featureNotes: featureNotes(db, st, d), cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes }, styles: { 'v2.1': styles } };
+const uniq = (xs) => [...new Set(xs)];
+// Free-text proficiency lines (v2.1 I53 and the summary)
+export function otherProfLines(db, d) {
+  const out = [];
+  const m = masteryLine(db, d); if (m) out.push(m);
+  for (const p of d.subclassProfs || []) out.push(`${p.sub} (${p.cls}): ${p.items.join(', ')}`);
+  for (const p of d.multiclassProfs || []) out.push(`Multiclass ${p.cls}: ${p.items.join(', ')}`);
+  return out;
 }
 
+// Name the sheet dropdown uses. Feats listed once per spell list (Magic Initiate (Cleric|Druid|Wizard))
+// pick the entry that matches the chosen list (variant from the background/picker, or the spell list picked later).
 export function sheetFeatName(db, f) {
-  const lists = db.campaign.feats;
-  for (const k of Object.keys(lists)) {
-    const hit = lists[k].find((x) => x.name === f.name && (!f.source || x.source === f.source));
-    if (hit) return hit.sheet + saveSuffix(db, f);
+  const hits = Object.values(db.campaign.feats).flat().filter((x) => x.name === f.name && (!f.source || x.source === f.source));
+  let hit = hits[0];
+  if (hits.length > 1) {
+    const want = norm(f.variant || f.choices?.spellOption || '');
+    const bracket = (x) => (x.sheet.match(/\(([^)]+)\)$/) || [])[1];
+    hit = (want && hits.find((x) => bracket(x) && want.includes(norm(bracket(x))))) || hits.find((x) => f.sheet && x.sheet === f.sheet) || hits[0];
   }
-  return f.name + saveSuffix(db, f);
+  return (hit ? hit.sheet : f.name) + saveSuffix(db, f);
 }
 
 // Resilient: the sheet gives the saving throw from the ability in brackets, e.g. "Feat: Resilient (Constitution)"
@@ -164,9 +231,21 @@ export function summaryText(db, st, d) {
   L.push(`Species: ${st.species.sheet}${st.species.option ? ' · ' + st.species.option : ''}${st.species.version ? ' · ' + st.species.version : ''}`);
   L.push(`Background: ${st.background.sheet}`);
   L.push(`HP ${d.hp.total} · AC ${d.ac} · Speed ${d.speed}`);
+  const mi = d.level >= 5 ? magicItemOf(st) : null;
+  if (mi) L.push(`Magic Item (Level 5): ${mi.display}`);
+  if (d.level >= 5 && st.start5) L.push(`เริ่มที่ Level 5: +${START5.gp} GP, ${START5.dt} DT (ชีทไม่มีช่อง DT: อยู่ในหมายเหตุของช่อง GP แท็บ Inventory)`);
   L.push(ABIL.map((a) => `${a.toUpperCase()} ${d.ab[a].total}`).join(' · '));
-  if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => f.name).join(', ')}`);
+  if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => sheetFeatName(db, f)).join(', ')}`);
+  const langs = uniq(['Common', ...(st.languages || []).filter(Boolean), ...(d.extraLanguages || []).map((x) => x.name)]);
+  L.push(`ภาษา: ${langs.join(', ')}`);
+  if (d.tools?.length) L.push(`Tools: ${uniq(d.tools.map((x) => x.name)).join(', ')}`);
+  if (d.vehicles?.length) L.push(`Vehicles: ${uniq(d.vehicles.map((x) => x.name)).join(', ')}`);
+  const m = masteryLine(db, d); if (m) L.push(m);
+  for (const p of d.subclassProfs || []) L.push(`${p.sub} (${p.cls}) ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
+  for (const p of d.multiclassProfs || []) L.push(`Multiclass ${p.cls} ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
+  for (const t of overflowText(spellLayout(db, d).overflow)) L.push(t);
   if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);
+  if (d.warnings?.length) L.push(`DM ตรวจ: ${d.warnings.join(' / ')}`);
   return L.join('\n');
 }
 
