@@ -112,3 +112,11 @@ details .entries { padding: 2px 12px 8px; }
 textarea { font-family: 'Sarabun', sans-serif; font-size: 14px; }
 input.wide { width: 100%; }
 .preview { max-width: 200px; max-height: 270px; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+
+label.dim { opacity: .45; }
+
+.boxed { margin: 10px 0; }
+.boxed textarea { width: 100%; }
+.sheetbox { background: #f4efe6; color: #434343; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; font: italic 17px Georgia, 'Noto Sans Thai', Tahoma, serif; max-width: 100%; }
+.sheetbox .sl { height: 26px; line-height: 26px; border-bottom: 1px solid #d8cfbf; white-space: nowrap; overflow: hidden; }
+textarea.full { outline: 2px solid var(--bad); }

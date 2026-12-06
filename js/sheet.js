@@ -1,7 +1,8 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
+import { BOXES, wrapLines } from './wrap.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
 // Spell blocks on v2.1: [rows, [bubbleCol, nameCol]...]
@@ -118,14 +119,12 @@ export function buildSheetPayload(db, st, d, equip) {
 
   // personality and appearance
   const D = st.details || {};
-  const splitLines = (txt, n) => { const a = String(txt || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); if (a.length > n) a.splice(n - 1, a.length, a.slice(n - 1).join(' ')); return a; };
-  [['traits', 12], ['ideals', 16], ['bonds', 20], ['flaws', 24]].forEach(([k, r]) => splitLines(D[k], 3).forEach((t, i) => { v[`AE${r + i}`] = t; }));
-  splitLines(D.backstory, 13).forEach((t, i) => { v[`R${166 + i}`] = t; });
+  for (const [k, box] of Object.entries(BOXES)) wrapLines(D[k], box).slice(0, box.lines).forEach((t, i) => { if (t) v[box.cells(i)] = t; });
   if (D.alignment) v.AJ28 = D.alignment;
   Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
     .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
 
-  return { app: 'halcyon-builder', v: 2, cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes } };
+  return { app: 'halcyon-builder', v: 3, featureNotes: featureNotes(db, st, d), cells: { 'v2.1': v, Config: cfg, Inventory: inv }, notes: { 'v2.1': notes } };
 }
 
 export function sheetFeatName(db, f) {
@@ -164,4 +163,32 @@ export function spellNote(s) {
   const dur = (s.duration || []).map((x) => (x.type === 'timed' ? `${x.concentration ? 'Concentration, up to ' : ''}${x.duration.amount} ${x.duration.type}${x.duration.amount > 1 ? 's' : ''}` : x.type === 'instant' ? 'Instantaneous' : x.type === 'permanent' ? 'Until dispelled' : x.type)).join(' or ');
   const body = entriesToText(s.entries) + (s.entriesHigherLevel ? '\n\n' + entriesToText(s.entriesHigherLevel) : '');
   return `${head}\nCasting Time: ${time}\nRange: ${range}\nComponents: ${comp}\nDuration: ${dur}\n\n${body}`.slice(0, 20000);
+}
+
+// Notes for features the sheet lists by itself (class/subclass features, species traits, feats, options).
+// Keyed by lower-case name; the import script matches them to the names shown on the sheet.
+export function featureNotes(db, st, d) {
+  const out = {};
+  const add = (name, entries, head) => {
+    if (!name || !entries) return;
+    const body = entriesToText(entries).trim(); if (!body) return;
+    const k = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!out[k]) out[k] = (head ? head + '\n\n' : '') + body;
+  };
+  for (const row of d.levelRows) {
+    for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data) add(f.data.name, f.data.entries, `${row.clsName} ${row.classLevel}`);
+    const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
+    if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
+      add(f.data.name, f.data.entries, `${sc._camp.name} (${row.clsName} ${row.classLevel})`);
+      for (const e of f.data.entries || []) if (e && typeof e === 'object' && e.name && e.entries) add(e.name, e.entries, sc._camp.name);
+    }
+  }
+  for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name) add(e.name, e.entries, d.race._camp?.display);
+  for (const f of d.feats) if (f.data) add(f.data.name, f.data.entries, 'Feat');
+  for (const o of d.optionals) for (const sheetName of o.chosen) {
+    const opt = db.campaign.otherOptions.find((x) => x.sheet === sheetName);
+    const of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);
+    if (of) add(of.name, of.entries, opt.type);
+  }
+  return out;
 }

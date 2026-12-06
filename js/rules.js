@@ -239,11 +239,11 @@ export function derive(db, st) {
   }
   if (st.species.choices?.feat) feats.push({ ...st.species.choices.feat, from: 'Species', choices: st.species.choices.featChoices || {}, slot: 'species' });
   for (const row of out.levelRows) {
+    if (row.lv.fightingStyle) feats.push({ ...row.lv.fightingStyle, from: `${row.clsName} ${row.classLevel}`, fs: true, choices: {}, slot: `FS${row.charLevel}` });
     const a = row.lv.asi;
     if (!a) continue;
     if (a.mode === 'feat' && a.feat) feats.push({ ...a.feat, from: `${row.clsName} ${row.classLevel}`, choices: a.featChoices || {}, slot: `L${row.charLevel}` });
     if (a.mode === 'asi') for (const [k, v] of Object.entries(a.ab || {})) if (ab[k]) ab[k].asi += +v || 0;
-    if (row.lv.fightingStyle) feats.push({ ...row.lv.fightingStyle, from: `${row.clsName} ${row.classLevel}`, fs: true, choices: {}, slot: `FS${row.charLevel}` });
   }
   for (const f of feats) {
     const fd = getFeat(db, f);
@@ -309,16 +309,22 @@ export function derive(db, st) {
 
   // skills
   const skills = {};
-  const addSkill = (s, from, exp = false) => { const n = skillName(s); if (!SKILLS.some((x) => x.name === n)) return; skills[n] = skills[n] || { prof: false, exp: false, from: [] }; skills[n].prof = true; if (exp) skills[n].exp = true; skills[n].from.push(from); };
-  if (bg) for (const s of bgSkills(bg)) addSkill(s, 'Background');
-  for (const s of st.background.choices?.skills || []) addSkill(s, 'Background');
-  for (const s of st.species.choices?.skills || []) addSkill(s, 'Species');
-  for (const f of feats) for (const s of f.choices?.skills || []) addSkill(s, f.name);
-  for (const f of feats) for (const s of fixedFeatSkills(f.data)) addSkill(s, f.name);
-  for (const row of out.levelRows) {
-    for (const s of row.lv.skills || []) addSkill(s, `${row.clsName}`);
-    for (const s of row.lv.expertise || []) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} ต้องมี proficiency ก่อน`); }
-  }
+  // keys: the state path a pick came from, so a picker can hide skills that other features already give
+  const addSkill = (s, from, k) => {
+    const n = skillName(s); if (!SKILLS.some((x) => x.name === n)) return;
+    skills[n] = skills[n] || { prof: false, exp: false, from: [], keys: [] };
+    skills[n].prof = true; skills[n].from.push(from); skills[n].keys.push(k);
+  };
+  if (bg) for (const s of bgSkills(bg)) addSkill(s, 'Background', 'bg:fixed');
+  for (const s of st.background.choices?.skills || []) addSkill(s, 'Background', 'background.choices.skills');
+  for (const s of fixedRaceSkills(race)) addSkill(s, 'Species', 'species:fixed');
+  for (const s of st.species.choices?.skills || []) addSkill(s, 'Species', 'species.choices.skills');
+  const featPath = (f) => (f.slot === 'bg' ? 'background.featChoices' : f.slot === 'species' ? 'species.choices.featChoices' : `levels.${+f.slot.slice(1) - 1}.asi.featChoices`);
+  for (const f of feats) for (const s of fixedFeatSkills(f.data)) addSkill(s, f.name, `feat:${f.slot}`);
+  for (const f of feats) if (!f.fs) for (const s of f.choices?.skills || []) addSkill(s, f.name, `${featPath(f)}.skills`);
+  for (const row of out.levelRows) for (const s of row.lv.skills || []) addSkill(s, row.clsName, `levels.${row.index}.skills`);
+  for (const row of out.levelRows) for (const s of row.lv.expertise || []) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} ต้องมี proficiency ก่อน`); }
+  for (const [n, x] of Object.entries(skills)) if (x.from.length > 1) out.issues.push(`Skill ${n} ซ้ำกัน (${x.from.join(', ')}) ได้ proficiency ซ้ำไม่มีประโยชน์ ให้เปลี่ยนตัวที่เลือกเองเป็น Skill อื่น`);
   out.skills = skills;
 
   // AC (unarmored options; armor from equipment)
@@ -385,6 +391,11 @@ export function bgSkillChoice(bg) {
 export function bgSkills(bg) {
   const out = [];
   for (const s of bg.skillProficiencies || []) for (const [k, v] of Object.entries(s)) if (v === true) out.push(skillName(k));
+  return out;
+}
+function fixedRaceSkills(race) {
+  const out = [];
+  for (const s of race?.skillProficiencies || []) for (const [k, v] of Object.entries(s)) if (v === true) out.push(skillName(k));
   return out;
 }
 function fixedFeatSkills(fd) {

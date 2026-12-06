@@ -5,6 +5,7 @@ import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems } from './equip.js';
 import { buildSheetPayload, summaryText, classString } from './sheet.js';
+import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
 let db; let st; let tab = 'basics';
@@ -52,8 +53,9 @@ const chips = (arr) => arr.map((x) => `<span class="chip">${x}</span>`).join(' '
 const btn = (label, action, data = '', cls = '') => `<button class="${cls}" data-action="${action}" ${data}>${label}</button>`;
 
 // ---------- render ----------
+let lastD = null;
 function render() {
-  const d = R.derive(db, st);
+  const d = R.derive(db, st); lastD = d;
   $('#side').innerHTML = sidebar(d);
   const tabs = [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
   $('#tabs').innerHTML = tabs.map(([k, l], i) => `<button class="tab ${tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${i + 1}. ${l}</button>`).join('');
@@ -243,7 +245,13 @@ function featSubChoices(f, path, d, slot) {
 function skillPicker(path, count, from, title) {
   const cur = getPath(st, path) || [];
   const list = from || R.SKILLS.map((s) => s.name);
-  return `<div class="pick"><b>${title}</b> (เลือก ${count}) <span class="muted">${cur.length}/${count}</span><div class="checks">${list.map((s) => `<label class="radio"><input type="checkbox" data-multi="${path}" data-max="${count}" value="${esc(s)}" ${cur.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div></div>`;
+  const expertise = /\.expertise$/.test(path);
+  // Skills that another feature already gives can't be picked again (2024 rules: no benefit from a duplicate)
+  const owned = (s) => { const x = (lastD || R.derive(db, st)).skills[s]; if (!x || expertise) return null; const other = x.keys.map((k, i) => (k !== path ? x.from[i] : null)).filter(Boolean); return other.length ? other.join(', ') : null; };
+  return `<div class="pick"><b>${title}</b> (เลือก ${count}) <span class="muted">${cur.length}/${count}</span><div class="checks">${list.map((s) => {
+    const o = owned(s); const on = cur.includes(s);
+    return `<label class="radio ${o && !on ? 'dim' : ''}" ${o ? `title="มีแล้วจาก ${esc(o)}"` : ''}><input type="checkbox" data-multi="${path}" data-max="${count}" value="${esc(s)}" ${on ? 'checked' : ''} ${o && !on ? 'disabled' : ''}> ${esc(s)}${o ? ` <small class="${on ? 'warn' : 'muted'}">(${on ? 'ซ้ำกับ ' : 'มีแล้ว: '}${esc(o)})</small>` : ''}</label>`;
+  }).join('')}</div></div>`;
 }
 
 // ---------- spell grants (species, feat, subclass) ----------
@@ -350,7 +358,10 @@ function prepare(d) {
     const always = d.grants.filter((g) => g.owner === s.cls && g.kind === 'prepared').flatMap((g) => g.picked || []);
     const byLv = {};
     for (const n of s.chosen.prepared) { const sp = db.spellByName.get(norm(n)); (byLv[sp?.level ?? '?'] = byLv[sp?.level ?? '?'] || []).push(n); }
-    h += `<div class="card"><div class="cardhead"><b>${esc(s.cls)} ${s.level}</b> <span class="muted">เตรียมได้ ${s.preparedMax} · Spell Level สูงสุด ${s.maxLevel}${s.bookMax ? ' · เลือกจากตำราเวท' : ''}</span> <span class="${s.chosen.prepared.length === s.preparedMax ? 'ok' : 'warn'}">${s.chosen.prepared.length}/${s.preparedMax}</span></div>
+    const perLv = Array.from({ length: s.maxLevel }, (_, i) => `Level ${i + 1}: ${(byLv[i + 1] || []).length} ตัว`).join(' · ');
+    const noTop = s.maxLevel > 1 && !(byLv[s.maxLevel] || []).length;
+    h += `<div class="card"><div class="cardhead"><b>${esc(s.cls)} ${s.level}</b> <span class="muted">เตรียมได้ ${s.preparedMax} · เตรียมได้ถึง Spell Level ${s.maxLevel}${s.bookMax ? ' · เลือกจากตำราเวท' : ''}</span> <span class="${s.chosen.prepared.length === s.preparedMax ? 'ok' : 'warn'}">${s.chosen.prepared.length}/${s.preparedMax}</span></div>
+      <p>ตอนนี้เลือก ${perLv}${noTop ? ` <span class="warn">· ยังไม่มี Spell Level ${s.maxLevel} (เลือกได้ แต่ไม่บังคับ)</span>` : ''}</p>
       ${btn('เลือก Spell ที่เตรียม', 'pickPrepared', `data-cls="${esc(s.cls)}"`, 'primary')}
       ${Object.keys(byLv).sort().map((l) => `<p><b>Level ${l}:</b> ${byLv[l].map((n) => `<span class="chip">${esc(n)}${star(n)} <button class="xbtn" data-action="unprep" data-cls="${esc(s.cls)}" data-n="${esc(n)}" title="เอาออก">✕</button></span>`).join(' ')}</p>`).join('')}
       ${always.length ? `<p class="muted">เตรียมไว้เสมอ (ไม่นับ): ${always.map(esc).join(', ')}</p>` : ''}</div>`;
@@ -362,18 +373,27 @@ function prepare(d) {
 const ALIGN = ['Lawful Good', 'Lawful Neutral', 'Lawful Evil', 'Neutral Good', 'True Neutral', 'Neutral Evil', 'Chaotic Good', 'Chaotic Neutral', 'Chaotic Evil'];
 function detailsPanel() {
   const D = st.details || {};
-  const ta = (k, label, rows, hint) => `<label class="block">${label} <span class="muted">${hint || ''}</span><textarea data-path="details.${k}" rows="${rows}">${esc(D[k] || '')}</textarea></label>`;
+  const ta = (k, label) => {
+    const box = BOXES[k]; const ln = wrapLines(D[k], box);
+    return `<div class="boxed"><label class="block">${label} <span class="${ln.length > box.lines ? 'warn' : 'muted'}" id="cnt-${k}">บรรทัด ${ln.length}/${box.lines}${ln.length > box.lines ? ' (เกิน ส่วนที่เกินจะไม่ลง Sheet)' : ''}</span>
+      <textarea data-path="details.${k}" data-box="${k}" rows="${Math.min(box.lines + 1, 8)}">${esc(D[k] || '')}</textarea></label>
+      <div class="sheetbox" style="width:${box.px * 1.6}px" id="pv-${k}" title="ตัวอย่างตามขนาดกล่องใน Sheet">${previewLines(ln, box)}</div></div>`;
+  };
   const inp = (k, label) => `<label>${label} <input data-path="details.${k}" value="${esc(D[k] || '')}"></label>`;
   return `<section><h2>บุคลิก</h2>
     <label>Alignment ${sel('details.alignment', ALIGN, D.alignment)}</label>
-    ${ta('traits', 'Personality Traits', 3, '(ใน Sheet มี 3 บรรทัด ขึ้นบรรทัดใหม่ = บรรทัดใหม่ใน Sheet)')}
-    ${ta('ideals', 'Ideals', 3, '(3 บรรทัด)')}${ta('bonds', 'Bonds', 3, '(3 บรรทัด)')}${ta('flaws', 'Flaws', 3, '(3 บรรทัด)')}
-    ${ta('backstory', 'Character Backstory', 8, '(ใน Sheet มี 13 บรรทัด)')}</section>
+    <p class="muted">กล่องข้อความล็อกขนาดตามกล่องใน Sheet ข้อความจะตัดบรรทัดให้อัตโนมัติ (ดูตัวอย่างใต้กล่อง) พิมพ์เกินจำนวนบรรทัดของ Sheet ไม่ได้ กด Enter เพื่อขึ้นบรรทัดใหม่เองได้</p>
+    ${ta('traits', 'Personality Traits')}${ta('ideals', 'Ideals')}${ta('bonds', 'Bonds')}${ta('flaws', 'Flaws')}
+    ${ta('backstory', 'Character Backstory')}</section>
     <section><h2>รูปลักษณ์</h2><div class="row">${inp('age', 'Age')}${inp('height', 'Height')}${inp('weight', 'Weight')}${inp('size', 'Size')}${inp('gender', 'Gender')}${inp('eyes', 'Eyes')}${inp('hair', 'Hair')}${inp('skin', 'Skin')}</div>
     <p class="muted">บรรยายรูปลักษณ์ได้อิสระ แต่ไม่ได้ให้ความสามารถใหม่ (ดูหัวข้อกฎกับการบรรยายใน R01)</p>
     <label class="block">ลิงก์ภาพตัวละคร <span class="muted">(251×335 ขึ้นไป ต้องเป็นลิงก์ไฟล์ภาพตรง เช่น .png .jpg)</span><input class="wide" data-path="details.appearanceUrl" value="${esc(D.appearanceUrl || '')}"></label>
     ${D.appearanceUrl ? `<img class="preview" src="${esc(D.appearanceUrl)}" alt="">` : ''}
     <label class="block">ลิงก์ภาพสัญลักษณ์ <span class="muted">(188×188 ขึ้นไป ไม่ใส่ก็ได้)</span><input class="wide" data-path="details.symbolUrl" value="${esc(D.symbolUrl || '')}"></label></section>`;
+}
+
+function previewLines(ln, box) {
+  return Array.from({ length: box.lines }, (_, i) => `<div class="sl">${esc(ln[i] || '')}</div>`).join('');
 }
 
 // ---------- 5. equipment ----------
@@ -637,7 +657,7 @@ function onClick(ev) {
       const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => spellFilter(db, g.all));
       pool = [...new Set([...spellFilter(db, `class=${ci.listClass}`), ...expanded])].filter((s) => s.level >= 1 && s.level <= ci.maxLevel);
     }
-    pool = [...new Map(pool.map((s) => [s.name, s])).values()];
+    pool = [...new Map(pool.map((s) => [s.name, s])).values()].sort((x, y) => y.level - x.level || x.name.localeCompare(y.name));
     openPicker({
       title: `${cls}: เลือก Spell ที่เตรียม (${ci.preparedMax})`, multi: true, max: ci.preparedMax, selected: ci.chosen.prepared,
       items: pool.map((s) => spellItem(s, always)), detail: (it) => spellDetail(it.data),
@@ -716,6 +736,26 @@ function onChange(ev) {
 }
 function onInput(ev) {
   const t = ev.target;
+  if (t.dataset.box) {
+    const box = BOXES[t.dataset.box];
+    let ln = wrapLines(t.value, box);
+    const prev0 = getPath(st, t.dataset.path) || '';
+    const added = t.value.length > prev0.length ? t.value.slice(t.selectionStart - (t.value.length - prev0.length), t.selectionStart) : '';
+    const onlyMarks = /^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]+$/.test(added);
+    if (ln.length > box.lines || (t._blocked && onlyMarks)) { // over the sheet box: undo the extra text
+      t._blocked = true;
+      const prev = prev0;
+      const pos = Math.max(0, t.selectionStart - (t.value.length - prev.length));
+      t.value = prev; t.setSelectionRange(pos, pos);
+      t.classList.add('full'); setTimeout(() => t.classList.remove('full'), 400);
+      ln = wrapLines(prev, box);
+    }
+    else if (added && !onlyMarks) t._blocked = false;
+    setPath(st, t.dataset.path, t.value); save();
+    $(`#cnt-${t.dataset.box}`).textContent = `บรรทัด ${ln.length}/${box.lines}${ln.length >= box.lines ? ' (เต็มแล้ว)' : ''}`;
+    $(`#pv-${t.dataset.box}`).innerHTML = previewLines(ln, box);
+    return;
+  }
   if ((t.tagName === 'INPUT' && t.type === 'text') || t.tagName === 'TEXTAREA') {
     if (!t.dataset.path) return;
     setPath(st, t.dataset.path, t.value); save();
