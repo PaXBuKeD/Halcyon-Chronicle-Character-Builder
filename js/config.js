@@ -31,7 +31,7 @@ export const CONFIG = {
     sheetCopy: 'https://docs.google.com/spreadsheets/d/1Yp3Byh25DM7uI__hXw7_qZLJZjVpmaYogYh6DV1s1UY/copy',
   },
   // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
-  webAppUrl: '',
+  webAppUrl: 'https://script.google.com/macros/s/AKfycbyaCs-H_gm7maETJCsGziPS94BLeZaFsnhhKrWHnZks-H1X3XnF1JoEG3OSAx1NffDf/exec',
   cacheDays: 7,
   maxLevel: 5,
 };
