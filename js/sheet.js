@@ -81,7 +81,9 @@ export function buildSheetPayload(db, st, d, equip) {
   // languages (Common comes from the species row)
   (st.languages || []).filter(Boolean).forEach((l, i) => { v[`R${46 + i}`] = l; });
   // languages from class features, background, feats and subclasses: after the two base ones, R48..R56
-  const extraLangs = uniq((d.extraLanguages || []).map((x) => x.name));
+  // Druidic and Thieves' Cant: the sheet already lists them itself from the class (Class Info) and counts them,
+  // so writing them again would make the sheet say "TOO MANY LANGUAGES"
+  const extraLangs = uniq((d.extraLanguages || []).map((x) => x.name)).filter((n) => !SHEET_CLASS_LANGS.includes(n));
   extraLangs.slice(0, 9).forEach((l, i) => { v[`R${48 + i}`] = l; });
   // proficiencies: vehicles I51, tools I52, free text I53 (Weapon Mastery, subclass armor/weapon lines, languages past R56)
   if (d.vehicles?.length) v.I51 = uniq(d.vehicles.map((x) => x.name)).join(', ');
@@ -300,6 +302,8 @@ export function featureNotes(db, st, d) {
   }
   return out;
 }
+
+export const SHEET_CLASS_LANGS = ['Druidic', "Thieves' Cant"];
 
 // ---------- inventory rows: unpack packs, add cost and weight ----------
 // Cost as the sheet's [?] tab asks: plain number = gp, otherwise "5 sp" / "1 cp". Weight: plain number of lb.

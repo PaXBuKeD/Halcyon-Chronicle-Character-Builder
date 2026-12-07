@@ -127,7 +127,18 @@ export function slotLevel(slot, d) {
 }
 // Feat picker rows. Ids are the sheet names (unique: Magic Initiate has one row per spell list);
 // a bracket in the sheet name ("Magic Initiate (Druid)") becomes the feat's variant so the spell list follows it.
-export const FEAT_LIST_LABELS = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
+export const FEAT_LIST_LABELS = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', feats2014Lineage: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
+// C02 (7 ธ.ค. 2026): Custom Lineage เลือก Feat ยุค 2014 ได้เฉพาะตัวที่ไม่เพิ่ม Ability Score และไม่ต้องเป็น Level 4 ขึ้นไป
+export function lineageFeatOk(db, f) {
+  const fd = getFeat(db, f);
+  if (!fd) return true;
+  if ((fd.ability || []).length) return false;
+  return ![].concat(fd.prerequisite || []).some((p) => p && (p.level?.level || p.level) > 1);
+}
+function featList(db, l) {
+  if (l === 'feats2014Lineage') return (db.campaign.feats.feats2014 || []).filter((f) => lineageFeatOk(db, f));
+  return db.campaign.feats[l] || [];
+}
 export function featPickerItems(db, lists, extra = []) {
   const seen = new Set(); const out = [];
   const add = (f, group) => {
@@ -139,7 +150,7 @@ export function featPickerItems(db, lists, extra = []) {
     out.push({ id, label, group, feat: { name: f.name, source: f.source, sheet: f.sheet || null, variant: variant || null } });
   };
   extra.forEach((f) => add(f, 'จาก Background'));
-  for (const l of lists) (db.campaign.feats[l] || []).forEach((f) => add(f, FEAT_LIST_LABELS[l] || l));
+  for (const l of lists) featList(db, l).forEach((f) => add(f, FEAT_LIST_LABELS[l] || l));
   return out;
 }
 // Forget a feat slot's sub-choices and its spell picks (when the feat in that slot changes)
@@ -1214,6 +1225,10 @@ export const CAMPAIGN_RULES = [
     text: 'Path of the Battlerager ต้องเป็น Species เผ่า Dwarf' },
   { id: 'C03', level: 'warning', test: (d) => d.subclasses.Warlock?._camp?.shortName === 'Hexblade' && hasOpt(d, 'Pact of the Blade'),
     text: 'Hexblade คู่กับ Pact of the Blade: DM ตรวจตามกฎแคมเปญ C03' },
+  // C02 (7 ธ.ค. 2026): Feat ของ Custom Lineage ต้องไม่เพิ่ม Ability Score
+  { id: 'C02-lineage-asi', level: 'issue', test: (d, st, db) => d.race?._camp?.race === 'Custom Lineage' && !!st.species?.choices?.feat
+      && !!(getFeat(db, st.species.choices.feat)?.ability || []).length,
+    text: 'Custom Lineage: Feat ที่เพิ่ม Ability Score เลือกไม่ได้ (กฎแคมเปญ C02)' },
 ];
 function campaignChecks(db, st, out) {
   for (const r of CAMPAIGN_RULES) if (r.test(out, st, db)) (r.level === 'issue' ? out.issues : out.warnings).push(r.text);

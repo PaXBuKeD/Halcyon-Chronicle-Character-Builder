@@ -158,7 +158,7 @@ function species(d) {
     // feat (Human Versatile, Custom Lineage)
     const featGrant = (race.feats || [])[0];
     if (featGrant || sp.race === 'Custom Lineage') {
-      const lists = sp.race === 'Custom Lineage' ? ['originFeats', 'feats2014'] : ['originFeats'];
+      const lists = sp.race === 'Custom Lineage' ? ['originFeats', 'feats2014Lineage'] : ['originFeats'];
       html += featChooser('species.choices.feat', st.species.choices.feat, lists, 'Feat จาก Species', 'species');
     }
     html += grantsUI(d, (g) => g.owner === 'Species');
@@ -363,7 +363,7 @@ function choiceUI(d, row, c, p) {
       if (a.mode === 'asi') {
         h += '<div class="row">' + R.ABIL.map((k) => `<label>${R.ABIL_SHORT[k]} ${sel(`${p}.asi.ab.${k}`, ['1', '2'], a.ab?.[k], '0')}</label>`).join('') + '</div><p class="muted">รวมได้ +2 (ค่าเดียว +2 หรือสองค่า +1)</p>';
       }
-      if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'darkGifts'], 'Feat', `L${row.charLevel}`);
+      if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'darkGifts', 'feats2014'], 'Feat', `L${row.charLevel}`);
       return h + '</div>';
     }
     case 'fightingStyle': {
