@@ -117,8 +117,8 @@ function loreCard(kind, camp, rulesHtml, rulesLabel = 'กฎจากหนั�
       : [['หมวด', p['หมวด']], ['ใช้ Stat ของ', p['ใช้ Stat ของ']]];
     lore = `<div class="lorehead">${thai ? `<span class="thai">${esc(thai)}</span>` : ''}<a class="notionlink" href="${esc(row.url)}" target="_blank" rel="noopener">เปิดใน Notion ↗</a></div>
       <div class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<span><small>${esc(k)}</small>${esc(v)}</span>`).join('')}</div>
-      ${pics.length ? `<div class="lorepics">${pics.slice(0, 2).map((u) => `<img loading="lazy" src="${esc(u)}" alt="">`).join('')}</div>` : ''}
-      <div class="loretext" data-lore-id="${esc(row.id)}"><p class="muted">กำลังโหลด…</p></div>
+      ${pics.length ? `<div class="lorepics">${pics.slice(0, 1).map((u) => `<img loading="lazy" src="${esc(u)}" alt="">`).join('')}</div>` : ''}
+      <div class="loretext" data-lore-id="${esc(row.id)}" data-no-images="${pics.length ? 1 : 0}"><p class="muted">กำลังโหลด…</p></div>
       ${par ? `<details class="parent" data-lore-lazy="${esc(par.id)}"><summary>ภาพรวมของ ${esc(String(par.props['ชื่อ']).split(' (')[0])}</summary><div class="loretext"></div></details>` : ''}`;
   }
   return `<div class="lorecard"><div class="ltabs">

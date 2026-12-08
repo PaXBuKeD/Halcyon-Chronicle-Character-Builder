@@ -76,11 +76,11 @@ function rich(list) {
     return h;
   }).join('');
 }
-export function blocksHtml(blocks) {
+export function blocksHtml(blocks, opt = {}) {
   let h = ''; let list = null;
   const close = () => { if (list) { h += `</${list}>`; list = null; } };
   for (const b of blocks || []) {
-    const kids = b.kids ? blocksHtml(b.kids) : '';
+    const kids = b.kids ? blocksHtml(b.kids, opt) : '';
     if (b.t === 'bulleted_list_item' || b.t === 'numbered_list_item') {
       const tag = b.t === 'bulleted_list_item' ? 'ul' : 'ol';
       if (list !== tag) { close(); h += `<${tag}>`; list = tag; }
@@ -92,8 +92,8 @@ export function blocksHtml(blocks) {
     else if (b.t === 'quote') h += `<blockquote>${rich(b.rich)}${kids}</blockquote>`;
     else if (b.t === 'callout') h += `<div class="ncallout">${rich(b.rich)}${kids}</div>`;
     else if (b.t === 'toggle') h += `<details><summary>${rich(b.rich)}</summary><div class="entries">${kids}</div></details>`;
-    else if (b.t === 'image' && /^https:\/\//.test(b.url || '')) h += `<img class="npic" loading="lazy" src="${esc(b.url)}" alt="">`;
-    else if (b.t === 'column_list') h += `<div class="ncols">${kids}</div>`;
+    else if (b.t === 'image' && !opt.noImages && /^https:\/\//.test(b.url || '')) h += `<img class="npic" loading="lazy" src="${esc(b.url)}" alt="">`;
+    else if (b.t === 'column_list') h += kids.replace(/<div><\/div>/g, '') ? `<div class="ncols">${kids}</div>` : '';
     else if (b.t === 'column') h += `<div>${kids}</div>`;
     else if (b.t === 'divider') h += '<hr>';
     else if (kids) h += kids;
@@ -112,7 +112,7 @@ export function hydrateLore(el) {
   el.querySelectorAll('[data-lore-id]:not([data-done])').forEach((box) => {
     box.dataset.done = '1';
     loadPage(box.dataset.loreId)
-      .then((blocks) => { if (box.isConnected) box.innerHTML = blocksHtml(blocks) || '<p class="muted">หน้านี้ใน Notion ยังไม่มีเนื้อหา</p>'; })
+      .then((blocks) => { if (box.isConnected) box.innerHTML = blocksHtml(blocks, { noImages: box.dataset.noImages === '1' }) || '<p class="muted">หน้านี้ใน Notion ยังไม่มีเนื้อหา</p>'; })
       .catch((e) => { if (box.isConnected) box.innerHTML = `<p class="muted">โหลดจาก Notion ไม่ได้ (${esc(e.message)})</p>`; });
   });
 }
