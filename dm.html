@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DM · โพสต์ตัวละครที่ตรวจผ่าน · Halcyon Chronicles</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .dmbox { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  .dmbox label { display: block; margin: 10px 0 4px; }
+  .dmbox input, .dmbox textarea { width: 100%; box-sizing: border-box; }
+  .dmbox textarea { min-height: 200px; font-family: ui-monospace, Consolas, monospace; }
+  .dmrow { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="dmbox">
+  <h1>โพสต์ตัวละครที่ตรวจผ่าน</h1>
+  <p class="muted">สำหรับ DM: วางลิงก์ Sheet ของตัวละคร (ต้องแชร์แบบ Anyone with the link) เว็บจะอ่านชื่อ Class Background Species เพศ อายุ แล้วทำข้อความไว้โพสต์ใน forum ตัวละคร</p>
+  <label>ลิงก์ Google Sheet ของตัวละคร <input id="url" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+  <label>Player (ชื่อใน Discord สำหรับแท็ก เช่น valennite) <input id="player" placeholder="valennite"></label>
+  <div class="dmrow"><button class="primary" id="go">อ่าน Sheet</button> <a href="./">← กลับไปหน้า Character Builder</a></div>
+  <p id="st" class="muted"></p>
+  <label>ชื่อโพสต์ (ชื่อตัวละคร) <input id="title" readonly></label>
+  <div class="dmrow"><button id="copyTitle">📋 คัดลอกชื่อโพสต์</button></div>
+  <label>ข้อความ <textarea id="out"></textarea></label>
+  <div class="dmrow"><button id="copy">📋 คัดลอกข้อความ</button></div>
+</div>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const idOf = (u) => (String(u).match(/\/d\/([\w-]{20,})/) || String(u).match(/^([\w-]{20,})$/) || [])[1];
+const cell = async (id, a1) => {
+  const r = await fetch(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&sheet=v2.1&range=${a1}`);
+  if (!r.ok) throw new Error('http ' + r.status);
+  const t = await r.text();
+  if (/<html/i.test(t)) throw new Error('private');
+  return t.trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim();
+};
+const classOnly = (s) => s.split('/').map((x) => x.trim().replace(/\s+\d+$/, '')).filter(Boolean).join(' / ');
+function build(v, url) {
+  const p = $('#player').value.trim().replace(/^@/, '');
+  return [
+    `**Class:** ${classOnly(v.T5)}`,
+    `**[Character Sheet](${url})**`,
+    `**Background:** ${v.AJ11}`,
+    `**Gender:** ${v.C150}`,
+    `**Race:** ${v.T7}`,
+    `**Age:** ${v.C148}`,
+    `**Player:** ${p ? '@' + p : v.AE5}`,
+  ].join('\n');
+}
+let last = null;
+$('#go').onclick = async () => {
+  const url = $('#url').value.trim(); const id = idOf(url);
+  if (!id) { $('#st').textContent = 'ลิงก์ไม่ถูกต้อง'; return; }
+  $('#st').textContent = 'กำลังอ่าน Sheet…';
+  try {
+    const keys = ['C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5'];
+    const vals = await Promise.all(keys.map((k) => cell(id, k)));
+    const v = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+    last = { v, url: `https://docs.google.com/spreadsheets/d/${id}/edit?gid=359784640#gid=359784640` };
+    $('#title').value = v.C6;
+    $('#out').value = build(v, last.url);
+    $('#st').textContent = 'เรียบร้อย ตรวจข้อความแล้วคัดลอกไปโพสต์ได้เลย';
+  } catch (e) {
+    $('#st').textContent = 'อ่าน Sheet ไม่ได้: ตรวจว่า Sheet แชร์เป็น Anyone with the link (Viewer) แล้ว';
+  }
+};
+$('#player').oninput = () => { if (last) $('#out').value = build(last.v, last.url); };
+const copy = (sel, b) => navigator.clipboard.writeText($(sel).value).then(() => { const o = b.textContent; b.textContent = '✔ คัดลอกแล้ว'; setTimeout(() => { b.textContent = o; }, 1500); });
+$('#copy').onclick = (e) => copy('#out', e.target);
+$('#copyTitle').onclick = (e) => copy('#title', e.target);
+</script>
+</body>
+</html>
