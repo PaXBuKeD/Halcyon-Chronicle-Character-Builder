@@ -824,7 +824,9 @@ function onClick(ev) {
     openPicker({
       title: 'เลือก Species', selected: st.species.sheet ? [st.species.sheet] : [], items: db.campaign.species.map((s) => {
         const r = db.raceByKey.get(key(s.race, s.source));
-        const tr = speciesTraits([r, ...R.speciesVersions(db, s)]);
+        // traits of the version this entry uses (High Elf = the High Elf lineage only); a pick-your-version entry gets all of its versions
+        const vers = s.chooseVersion ? R.speciesVersions(db, s).map((v) => v._versionName) : [s.version || ''];
+        const tr = speciesTraits(vers.map((v) => R.getRace(db, { species: { sheet: s.sheet, version: v } })));
         return { id: s.sheet, label: s.sheet, sub: s.book, group: groupOf('species', loreOf('species', s)), f: { Size: (r?.size || []).map((z) => ({ S: 'Small', M: 'Medium', L: 'Large' }[z] || z)), 'Creature Type': (r?.creatureTypes || ['humanoid']).map((t) => (typeof t === 'string' ? t[0].toUpperCase() + t.slice(1) : t)), Trait: tr.Trait, Resistance: tr.Resistance, Immunity: tr.Immunity, ตัวเลือกย่อย: s.options.length || s.chooseVersion ? 'มี' : 'ไม่มี', หนังสือ: s.book } };
       }),
       detail: (it) => { const sp = R.campSpecies(db, it.id); const r = db.raceByKey.get(key(sp.race, sp.source)); return `<h3>${esc(sp.display)}</h3><p class="muted">ใช้ stat ของ ${esc(sp.version || sp.race)} ${book(sp.source)}</p>${loreCard('species', sp, renderEntries(r?.entries || []), 'Trait (กฎ)') || renderEntries(r?.entries || [])}`; },
