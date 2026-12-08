@@ -120,13 +120,18 @@ export function sellPrice(db, name, src) {
   return Math.floor(it.value / 2);
 }
 
-// text for the thread post (R04: what was bought or sold, the price and the money left)
+// text for the thread post (R04: what was bought or sold, the price and the money left), told by Tally,
+// the construct at the Halcyon Society counter who posts it through the webhook
 export function shopSummary(st, state) {
   const log = st.shop?.log || [];
   if (!log.length) return '';
-  const L = [`🛒 ${st.name || 'Character'}: ซื้อขายของ`];
-  for (const e of log) L.push(`${e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${priceText(e.cp * e.qty)}`);
-  L.push(`เงินคงเหลือ: ${state.money.text}`);
+  const who = st.name || 'สมาชิก';
+  const buy = log.some((e) => e.act === 'buy' && !e.service), sell = log.some((e) => e.act === 'sell'), svc = log.some((e) => e.service);
+  const did = [buy && sell ? 'ซื้อขายของ' : buy ? 'ซื้อของ' : sell ? 'ขายของ' : '', svc ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join(' และ');
+  const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did}ตามรายการนี้`];
+  for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}`);
+  L.push(`ยอดเงินคงเหลือ: **${state.money.text}**`);
+  L.push('_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_');
   return L.join('\n');
 }
 
