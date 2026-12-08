@@ -228,7 +228,7 @@ function sidebar(d) {
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
   <div class="stats">
     <div><span>HP</span><b>${d.hp.total || '-'}</b></div>
-    <div><span>AC</span><b>${d.ac}</b></div>
+    ${(() => { const a = wornAc(d); return `<div title="${esc(a.note)}"><span>AC</span><b>${a.ac}</b></div>`; })()}
     <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
     <div${d.speedNote ? ` title="${esc(d.speedNote)}"` : ''}><span>Speed</span><b>${esc(String(d.speed))}</b></div>
   </div>
@@ -606,6 +606,33 @@ function previewLines(ln, box) {
 // ---------- 5. equipment ----------
 // starting equipment, money and the Level 5 magic item (equip.js; also used by the tests)
 const computeEquipment = (d) => equipFor(db, st, d);
+// AC with the armor and shield the sheet will have equipped (AC45–AC56), Defense and Medium Armor Master;
+// the best of that and the unarmored options (Unarmored Defense, natural armor)
+function wornAc(d) {
+  let names = [];
+  try { const v = sheetPayloadNow().cells['v2.1'] || {}; for (let i = 45; i <= 56; i++) if (v['AC' + i]) names.push(String(v['AC' + i])); } catch { names = []; }
+  const find = (n) => { for (const k of [n, n + ' Armor', n.replace(/ \+\d$/, '')]) { const l = db.itemsByName?.get(norm(k)); if (l?.length) return l.slice(-1)[0]; } return null; };
+  const t = (it) => String(it?.type || '').split('|')[0];
+  const plus = (n, it) => +((n.match(/\+(\d)$/) || [])[1] || String(it?.bonusAc || '').replace('+', '') || 0);
+  const featNames = (d.feats || []).map((f) => String(f.name || '').toLowerCase());
+  const dex = d.ab.dex.mod; const mam = featNames.includes('medium armor master');
+  let body = null; let shield = 0; const parts = [];
+  for (const n of names) {
+    const it = find(n); const ty = t(it);
+    if (ty === 'S') { const s = 2 + plus(n, it); if (s > shield) shield = s; continue; }
+    if (!['LA', 'MA', 'HA'].includes(ty) || !it.ac) continue;
+    const ac = it.ac + plus(n, it) + (ty === 'LA' ? dex : ty === 'MA' ? Math.min(dex, mam ? 3 : 2) : 0);
+    if (!body || ac > body.ac) body = { ac, name: n };
+  }
+  let best = { ac: d.ac, note: (d.acOptions || []).find((o) => o.ac === d.ac)?.label || '' };
+  if (body) {
+    const def = (d.feats || []).some((f) => /^defense$/i.test(String(f.name || ''))) ? 1 : 0;
+    const ac = body.ac + def;
+    if (ac >= best.ac) best = { ac, note: body.name + (def ? ' + Defense' : '') };
+  }
+  if (shield) { best = { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` }; }
+  return best;
+}
 function sheetPayloadNow() { const d = R.derive(db, st); return buildSheetPayload(db, st, d, computeEquipment(d)); }
 // "HC1:" + base64(gzip(JSON)): short enough for one Sheet cell (a cell holds 50,000 characters)
 async function sheetCode(obj) {

@@ -387,7 +387,9 @@ export function derive(db, st) {
     hp += val;
     hpRows.push({ charLevel: i + 1, cls: row.clsName, classLevel: row.classLevel, die: `${i === 0 ? 'd' + faces + ' (เต็ม)' : 'd' + faces + ' (เฉลี่ย)'}`, dieVal: die, con: conMod, bonus, bonusNotes, val });
   });
-  out.hp = { total: hp, rows: hpRows };
+  // Boon of Fortitude: hit point maximum +40
+  if (out.feats.some((f) => /^boon of fortitude$/i.test(String(f.name || '')))) { hp += 40; out.hpNote = 'Boon of Fortitude +40'; }
+  out.hp = { total: hp, rows: hpRows, note: out.hpNote || '' };
 
   // proficiencies
   const first = out.levelRows[0]?.cls;
