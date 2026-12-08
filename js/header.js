@@ -36,3 +36,33 @@ export const playerLine = (player, fallback) => {
   const p = raw.replace(/^@/, '');
   return `**Player:** ${p ? '@' + p : clean(fallback)}`;
 };
+
+// Forum tags for the character post (Discord allows at most 5 per post)
+export const FORUM_TAGS = {
+  tier: ['1572132445594189824', '1572132504280895659', '1572132641317191752', '1572132840408096838'],
+  retire: '1572132999846174740',
+  cls: {
+    Artificer: '1577889486891647118', Barbarian: '1577889568190107752', Bard: '1577889679636701295',
+    Cleric: '1577890023683129375', Druid: '1577890176951263242', Fighter: '1577890222681890876',
+    Monk: '1577890375346159657', Paladin: '1577890550118617198', Ranger: '1577890624668041226',
+    Rogue: '', // TODO: ID ที่ให้มาซ้ำกับ Ranger รอ ID จริง
+    Sorcerer: '1577890809338925116', Warlock: '1577890891304275968', Wizard: '1577890999169056921',
+  },
+  gender: { Male: '1577891147186049074', Female: '1577891223950336172' },
+};
+export function forumTags(cells) {
+  const parts = String(cells.T5 || '').split('/').map((x) => x.trim()).filter(Boolean)
+    .map((x) => ({ name: (x.match(/^[A-Za-z]+/) || [''])[0], lvl: Number((x.match(/(\d+)\s*$/) || [0, 0])[1]) }));
+  const total = parts.reduce((s, p) => s + p.lvl, 0);
+  const tags = [];
+  if (total) tags.push(FORUM_TAGS.tier[total <= 4 ? 0 : total <= 10 ? 1 : total <= 16 ? 2 : 3]);
+  const g = String(cells.C150 || '').trim().toLowerCase();
+  const gid = /^(female|woman|หญิง)/.test(g) ? FORUM_TAGS.gender.Female : /^(male|man|ชาย)/.test(g) ? FORUM_TAGS.gender.Male : '';
+  if (gid) tags.push(gid);
+  for (const p of [...parts].sort((a, b) => b.lvl - a.lvl)) {
+    const k = Object.keys(FORUM_TAGS.cls).find((c) => c.toLowerCase() === p.name.toLowerCase());
+    const id = k && FORUM_TAGS.cls[k];
+    if (id && !tags.includes(id) && tags.length < 5) tags.push(id);
+  }
+  return tags;
+}
