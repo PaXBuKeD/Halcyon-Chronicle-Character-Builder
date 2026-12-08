@@ -315,7 +315,7 @@ function profUI(d, filter) {
 
 // ---------- 4. levels ----------
 function levels(d) {
-  let h = '<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level 5</p>';
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level ${CONFIG.maxLevel} (อัปเลเวลตัวที่มี Sheet แล้ว: เพิ่ม Level ที่นี่ แล้วไปกด "อัปเดต Sheet เดิม" ในหน้าส่งออก)</p>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
