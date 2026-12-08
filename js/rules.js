@@ -1086,7 +1086,7 @@ export function clearPicks(st, prefix) {
 
 // Weapons that have a mastery property (PHB'24 weapons; the Staff focus copies and Psychic Blade are left out)
 export function masteryWeapons(db) {
-  if (!db._mastery) db._mastery = db.items.filter((i) => i.source === 'XPHB' && i.weaponCategory && ['M', 'R'].includes(String(i.type || '').split('|')[0]) && i.mastery?.length && i.mastery.every((m) => typeof m === 'string'))
+  if (!db._mastery) db._mastery = db.items.filter((i) => (i.source === 'XPHB' || (i.source === 'XDMG' && ['Revolver', 'Hunting Rifle', 'Shotgun'].includes(i.name))) && i.weaponCategory && ['M', 'R'].includes(String(i.type || '').split('|')[0]) && i.mastery?.length && i.mastery.every((m) => typeof m === 'string'))
     .map((i) => ({ name: i.name, mastery: i.mastery.map((m) => m.split('|')[0]).join('/'), category: i.weaponCategory, ranged: String(i.type).startsWith('R'),
       props: (i.property || []).map((p) => String(typeof p === 'string' ? p : p.uid).split('|')[0]) }))
     .sort((a, b) => a.name.localeCompare(b.name));

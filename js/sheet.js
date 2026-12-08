@@ -1,5 +1,5 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine, masteryWeapons } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -90,7 +90,12 @@ export function buildSheetPayload(db, st, d, equip) {
   // proficiencies: vehicles I51, tools I52, free text I53 (Weapon Mastery, subclass armor/weapon lines, languages past R56)
   if (d.vehicles?.length) v.I51 = uniq(d.vehicles.map((x) => x.name)).join(', ');
   if (d.tools?.length) v.I52 = uniq(d.tools.map((x) => x.name)).join(', ');
-  const other = otherProfLines(db, d);
+  // Weapon Mastery: one line per weapon under the attack table (R37:R42, menu Engine!AE); the attack rows show
+  // "Mastery: ..." only for these weapons. More than 6 (multiclass) go on to I53.
+  const mast = masteryLines(db, d);
+  mast.slice(0, 6).forEach((t, i) => { v[`R${37 + i}`] = t; });
+  const other = otherProfLines(db, d, { mastery: false });
+  if (mast.length > 6) other.unshift(`Weapon Mastery: ${mast.slice(6).map((t) => t.replace(/^Weapon Mastery: /, '')).join(', ')}`);
   if (langs.length > 11) other.push(`ภาษาเพิ่ม: ${langs.slice(11).join(', ')}`);
   if (other.length) v.I53 = other.join('; ');
 
@@ -210,9 +215,12 @@ export const overflowText = (overflow) => (overflow || []).map((o) => `${o.level
 
 const uniq = (xs) => [...new Set(xs)];
 // Free-text proficiency lines (v2.1 I53 and the summary)
-export function otherProfLines(db, d) {
+export function masteryLines(db, d) {
+  return (d.mastery?.chosen || []).map((n) => `Weapon Mastery: ${n} (${masteryWeapons(db).find((w) => w.name === n)?.mastery || '?'})`);
+}
+export function otherProfLines(db, d, opts = {}) {
   const out = [];
-  const m = masteryLine(db, d); if (m) out.push(m);
+  const m = opts.mastery === false ? '' : masteryLine(db, d); if (m) out.push(m);
   for (const p of d.subclassProfs || []) out.push(`${p.sub} (${p.cls}): ${p.items.join(', ')}`);
   for (const p of d.multiclassProfs || []) out.push(`Multiclass ${p.cls}: ${p.items.join(', ')}`);
   return out;
