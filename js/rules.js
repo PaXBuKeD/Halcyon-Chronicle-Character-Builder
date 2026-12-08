@@ -3,6 +3,7 @@
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
 import { LEVEL5_ITEMS } from './magicitems.js';
 import { wildShapeRules, formProblem } from './wildshape.js';
+import { choicesAt, landSpells } from './featurechoices.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -22,7 +23,8 @@ export const pbFor = (lvl) => Math.floor((lvl + 7) / 4);
 
 // 2024 features that ask for skill expertise (5eTools stores these only as text)
 const EXPERTISE = {
-  Rogue: { 1: { count: 2 } }, Bard: { 2: { count: 2 } }, Ranger: { 2: { count: 1 } },
+  // Rogue 6, Bard 9, Ranger 9 added in the v3.1 beta check (the web only knew the first Expertise)
+  Rogue: { 1: { count: 2 }, 6: { count: 2 } }, Bard: { 2: { count: 2 }, 9: { count: 2 } }, Ranger: { 2: { count: 1 }, 9: { count: 2 } },
   Wizard: { 2: { count: 1, from: ['Arcana', 'History', 'Investigation', 'Medicine', 'Nature', 'Religion'] } },
 };
 const ORDERS = {
@@ -643,6 +645,16 @@ function deriveSpells(db, st, out) {
     const r = grantsFrom(of.additionalSpells, out.classLevels[row.clsName], `opt:${sheet}`, null);
     r.grants.forEach((g) => grants.push({ ...g, owner: row.clsName, label: of.name, row: row.index, optSheet: sheet }));
   }
+  // Warlock Mystic Arcanum (11/13/15/17): one Warlock spell of level 6/7/8/9, cast once per Long Rest without a slot
+  const wl = out.classLevels.Warlock || 0;
+  [[11, 6], [13, 7], [15, 8], [17, 9]].forEach(([cl, sl]) => { if (wl >= cl) grants.push({ id: `arcanum:${sl}`, kind: 'innate', level: cl, owner: 'Warlock', label: `Mystic Arcanum (Level ${sl})`, choose: `level=${sl}|class=Warlock`, count: 1 }); });
+  // Druid Circle of the Land: always-prepared spells of the land type picked (featureChoice landType)
+  const dsc = out.subclasses.Druid;
+  if (dsc && /land/i.test(dsc.shortName || '')) {
+    const row3 = out.levelRows.find((r) => r.clsName === 'Druid' && r.classLevel === 3);
+    const land = row3?.lv.fc?.landType?.[0];
+    landSpells(db, dsc, land, out.classLevels.Druid).forEach((x, i) => grants.push({ id: `land:${i}`, kind: 'prepared', level: x.level, owner: 'Druid', label: `Circle of the Land Spells (${land})`, fixed: [x.name] }));
+  }
   const chosenGrants = st.grants || {};
   for (const g of grants) {
     if (g.fixed) g.fixed = g.fixed.map((n) => findSpell(db, n)?.name || n);
@@ -775,6 +787,8 @@ function validate(db, st, out) {
       // "skill or language" subclasses: the language choice reports the shared count
       if (c.type === 'subSkills' && !c.orLanguage && (lv.subSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก Subclass ${c.sub} ไม่ครบ (${(lv.subSkills || []).length}/${c.count})`);
       if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
+      if (c.type === 'featureChoice' && (lv.fc?.[c.def.id] || []).filter(Boolean).length < (c.def.count || 1)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.def.feature}`);
+      if (c.type === 'featureChoice') { const p = (lv.fc?.[c.def.id] || []).filter(Boolean); if (new Set(p).size < p.length) I.push(`Level ${row.charLevel}: ${c.def.feature} เลือกซ้ำกัน ต้องเป็นคนละตัว`); }
     }
     if (row.classLevel === subclassLevel(row.cls) && !lv.subclass) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Subclass ของ ${row.clsName}`);
     if (isBoonLevel(row.cls, row.classLevel)) { if (!(lv.asi?.mode === 'feat' && lv.asi.feat)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Epic Boon (หรือ Feat อื่น)`); }
@@ -852,6 +866,10 @@ export function levelChoices(db, st, d, row) {
   if (!ch.some((c) => c.type === 'fightingStyle') && classFeaturesAt(db, cls, cl).some((f) => /^Fighting Style/.test(f.ref.split('|')[0]))) ch.push({ type: 'fightingStyle' });
   const sc = d.subclasses[row.clsName];
   const lvlSc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : sc;
+  // a subclass feature that gives a Fighting Style (Champion 7 "Additional Fighting Style")
+  if (lvlSc && !ch.some((c) => c.type === 'fightingStyle') && !(lvlSc.optionalfeatureProgression || []).some((p) => /Fighting Style/.test(p.name)) && subclassFeaturesAt(db, lvlSc, cl).some((f) => /^(Additional )?Fighting Style$/.test(f.data?.name || '') && /Fighting Style feat[^"]* of your choice/i.test(JSON.stringify(f.data.entries || [])))) ch.push({ type: 'fightingStyle' });
+  // one-off choices a feature asks for (Blessed Strikes, Circle of the Land, Hunter's Prey, Spell Mastery ...)
+  for (const def of choicesAt(row, lvlSc)) ch.push({ type: 'featureChoice', def });
   for (const src of [cls, lvlSc]) for (const p of src?.optionalfeatureProgression || []) {
     const n = progAt(p.progression, cl) - progAt(p.progression, cl - 1);
     if (n > 0) ch.push({ type: 'optional', name: p.name, featureType: p.featureType, count: n });

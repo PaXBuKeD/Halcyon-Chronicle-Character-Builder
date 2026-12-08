@@ -6,6 +6,7 @@ import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
+import { choiceOptions } from './featurechoices.js';
 import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
 import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -420,6 +421,10 @@ function choiceUI(d, row, c, p) {
   const lv = row.lv;
   switch (c.type) {
     case 'skills': return skillPicker(`${p}.skills`, c.count, c.from?.map(R.skillName), `Skill จาก ${lv.cls}`);
+    case 'featureChoice': {
+      const def = c.def; const opts = choiceOptions(def, d, db); const cur = lv.fc?.[def.id] || [];
+      return `<div class="pick"><b>${esc(def.feature)}</b> ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
+    }
     case 'order': return `<div class="pick"><b>${c.name}</b> ${sel(`${p}.order`, c.options, lv.order)} <span class="muted">${c.cantripBonus} ได้ Cantrip เพิ่ม 1</span></div>`;
     case 'expertise': {
       const prof = Object.keys(d.skills).filter((s) => !c.from || c.from.includes(s));

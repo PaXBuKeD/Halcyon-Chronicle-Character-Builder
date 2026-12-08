@@ -6,6 +6,7 @@ import { BOXES, wrapLines } from './wrap.js';
 import { findItem } from './equip.js';
 import { beastText } from './wildshape.js';
 import { shopState, itemNote } from './shop.js';
+import { choicesAt, lineOf } from './featurechoices.js';
 import { magicItemOf, START5 } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
@@ -73,6 +74,11 @@ export function buildSheetPayload(db, st, d, equip) {
   }
   lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
   const others = d.optionals.flatMap((o) => o.chosen).filter((x) => !isFightingStyleOption(db, x));
+  // one-off feature choices (Blessed Strikes, Land type, Hunter's Prey, Spell Mastery ...)
+  for (const row of d.levelRows) {
+    const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
+    for (const def of choicesAt(row, sc)) for (const x of (row.lv.fc?.[def.id] || []).filter(Boolean)) others.push(lineOf(def, x));
+  }
   // Druid Wild Shape known forms: one line each in OTHER OPTIONS AND FEATURES ("Wild Shape: Wolf", note = stat block)
   if (d.wildShape) others.push(...d.wildShape.chosen.map((n) => `Wild Shape: ${n}`));
   others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
@@ -110,14 +116,15 @@ export function buildSheetPayload(db, st, d, equip) {
     for (const [a1, x] of Object.entries(sheetGear['v2.1'] || {})) if (/^(AC(4[5-9]|5[0-6])|R3[2-6])$/.test(a1)) v[a1] = x;
     writeInventory(db, shop, inv, invNotes);
   } else if (equip) {
-    const armor = []; const weapons = []; const items = [];
+    const armor = []; const weapons = []; const items = []; const src = {};
     const mi = equip.magic;
     // Level 5 magic item: its own rows in Gear Info / Attack Info (added to the campaign sheet), listed first
     if (mi?.gear) armor.push(mi.gear);
     if (mi?.attack && (!mi.weapon || st.magicItem?.weapon)) weapons.push(mi.attack);
     for (const it of shop.items) {
       if (it.magic) { items.push(it); continue; }
-      if (db.campaign.gear.includes(it.name) && !(mi?.replaces === it.name)) armor.push(it.name); // Shield +1 replaces the plain Shield (AC once)
+      const gn = gearSheetName(db, it.name);
+      if (gn && !(mi?.replaces === gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
       if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
       items.push(it);
     }
@@ -128,7 +135,7 @@ export function buildSheetPayload(db, st, d, equip) {
       if (mi.gear) notes.AC45 = text;
       if (mi.attack) notes.R32 = text;
     }
-    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; if (!notes[`AC${45 + i}`]) { const t = itemNote(db, n); if (t) notes[`AC${45 + i}`] = t; } });
+    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; if (!notes[`AC${45 + i}`]) { const t = itemNote(db, src[n] || n); if (t) notes[`AC${45 + i}`] = t; } });
     weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; if (!notes[`R${32 + i}`]) { const t = itemNote(db, n); if (t) notes[`R${32 + i}`] = t; } });
     writeInventory(db, { ...shop, items }, inv, invNotes);
   }
@@ -259,14 +266,20 @@ export function summaryText(db, st, d) {
 
 const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
+// the sheet's Gear Info names armor without the word "Armor" (Leather, Half Plate, Plate); the books add it
+export function gearSheetName(db, name) {
+  if (db.campaign.gear.includes(name)) return name;
+  const short = name.replace(/ Armor$/, '');
+  return short !== name && db.campaign.gear.includes(short) ? short : null;
+}
 export function spellNote(s) {
   const school = SCHOOL[s.school] || s.school;
   const head = s.level ? `Level ${s.level} ${school}` : `${school} Cantrip`;
-  const time = (s.time || []).map((t) => `${t.number} ${UNIT[t.unit] || t.unit}${t.number > 1 && !['action', 'bonus', 'reaction'].includes(t.unit) ? 's' : ''}${t.condition ? ', ' + t.condition : ''}`).join(' or ') + (s.meta?.ritual ? ' or Ritual' : '');
+  const time = (s.time || []).map((t) => `${t.number} ${UNIT[t.unit] || t.unit}${t.number > 1 && !['action', 'bonus', 'reaction'].includes(t.unit) ? 's' : ''}${t.condition ? ', ' + entriesToText([t.condition]).trim() : ''}`).join(' or ') + (s.meta?.ritual ? ' or Ritual' : '');
   const r = s.range || {};
   const range = r.distance ? (['self', 'touch', 'sight', 'unlimited'].includes(r.distance.type) ? r.distance.type[0].toUpperCase() + r.distance.type.slice(1) : `${r.distance.amount} ${r.distance.type}`) + (r.type && !['point'].includes(r.type) ? ` (${r.type})` : '') : r.type || '';
   const c = s.components || {};
-  const comp = [c.v && 'V', c.s && 'S', c.m && `M (${typeof c.m === 'object' ? c.m.text : c.m})`].filter(Boolean).join(', ');
+  const comp = [c.v && 'V', c.s && 'S', c.m && `M (${entriesToText([typeof c.m === 'object' ? c.m.text : c.m]).trim()})`].filter(Boolean).join(', ');
   const dur = (s.duration || []).map((x) => (x.type === 'timed' ? `${x.concentration ? 'Concentration, up to ' : ''}${x.duration.amount} ${x.duration.type}${x.duration.amount > 1 ? 's' : ''}` : x.type === 'instant' ? 'Instantaneous' : x.type === 'permanent' ? 'Until dispelled' : x.type)).join(' or ');
   const body = entriesToText(s.entries) + (s.entriesHigherLevel ? '\n\n' + entriesToText(s.entriesHigherLevel) : '');
   return `${head}\nCasting Time: ${time}\nRange: ${range}\nComponents: ${comp}\nDuration: ${dur}\n\n${body}`.slice(0, 20000);
@@ -297,6 +310,18 @@ export function featureNotes(db, st, d) {
     let of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);
     if (!opt && sheetName.startsWith(o.name + ': ')) of = db.optionalfeatures.find((x) => x.name === sheetName.slice(o.name.length + 2) && (x.featureType || []).some((f) => (o.featureType || []).includes(f)));
     if (of) add(of.name, of.entries, opt?.type || o.name);
+  }
+  const findNamed = (e, n) => { if (Array.isArray(e)) { for (const x of e) { const r = findNamed(x, n); if (r) return r; } return null; } if (e && typeof e === 'object') { if (e.name && e.name.toLowerCase() === n.toLowerCase() && (e.entries || e.entry)) return e.entries || [e.entry]; return findNamed(e.entries || e.items || [], n); } return null; };
+  for (const row of d.levelRows) {
+    const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
+    const feats = [...classFeaturesAt(db, row.cls, row.classLevel), ...(sc ? subclassFeaturesAt(db, sc, row.classLevel) : [])].filter((f) => f.data);
+    for (const def of choicesAt(row, sc)) for (const x of (row.lv.fc?.[def.id] || []).filter(Boolean)) {
+      const k = lineOf(def, x).toLowerCase().replace(/[^a-z0-9]/g, '');
+      let text = null;
+      for (const f of feats) { text = findNamed(f.data.entries, x); if (text) break; }
+      const sp = !text && def.book ? db.spellByName.get(norm(x)) : null;
+      out[k] = `${def.feature}${def.note ? ' · ' + def.note : ''}` + (text ? '\n\n' + entriesToText(text) : sp ? '\n\n' + entriesToText(sp.entries) : '');
+    }
   }
   for (const m of d.wildShape?.forms || []) if (m) out[('Wild Shape: ' + m.name).toLowerCase().replace(/[^a-z0-9]/g, '')] = beastText(m);
   return out;
