@@ -779,6 +779,7 @@ function validate(db, st, out) {
   for (const f of out.feats) {
     if (f.fs) { const a = fsAllowed(f.data, f.cls); if (!a.ok) I.push(`Fighting Style ${f.name}: ${a.why}`); }
     if (!f.data?.prerequisite) continue;
+    if (f.slot === 'bg' && !f.chosen && !out.race) continue; // species not picked yet: checked once it is
     const r = checkPrereq(db, st, out, f.data.prerequisite, { charLevel: slotLevel(f.slot, out), slot: f.slot });
     // a background that always gives this feat (Changeling Traveler -> Focused Personas) is only for that species
     if (!r.ok) I.push(f.slot === 'bg' && !f.chosen ? `Background ${out.bg?._camp?.display || out.bg?.name || ''} ให้ Feat ${f.name} ซึ่งต้องเป็น ${r.why} ให้เปลี่ยน Background หรือ Species` : `Feat ${f.name} (${f.from}): ไม่ผ่านเงื่อนไข (${r.why})`);
