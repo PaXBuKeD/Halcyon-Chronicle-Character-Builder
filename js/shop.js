@@ -114,9 +114,18 @@ function best(db, name) {
   const all = db.itemsByName?.get(norm(name)) || [];
   return [...all].sort((a, b) => (ORDER.indexOf(a.source) + 1 || 99) - (ORDER.indexOf(b.source) + 1 || 99))[0] || findItem(db, name);
 }
-export function sellPrice(db, name, src) {
+// price the sheet's Cost cell holds, in cp: plain number = gp, or "5,000 gp" / "5 sp" / "1 cp"
+export function costCp(cost) {
+  const m = String(cost ?? '').replace(/,/g, '').trim().match(/^(\d+(?:\.\d+)?)\s*(gp|sp|cp|pp)?\.?$/i);
+  if (!m) return null;
+  const cp = Math.round(+m[1] * { pp: 1000, gp: 100, sp: 10, cp: 1 }[(m[2] || 'gp').toLowerCase()]);
+  return cp > 0 ? cp : null;
+}
+// cost: the sheet's Cost cell, used for things the player added that are not in the books (half of it)
+export function sellPrice(db, name, src, cost) {
   const it = (src && findItem(db, `${name}|${src}`)) || best(db, name);
-  if (!it || it.value == null || (it.rarity && it.rarity !== 'none')) return null;
+  if (!it) { const cp = costCp(cost); return cp ? Math.floor(cp / 2) : null; }
+  if (it.value == null || (it.rarity && it.rarity !== 'none')) return null;
   return Math.floor(it.value / 2);
 }
 

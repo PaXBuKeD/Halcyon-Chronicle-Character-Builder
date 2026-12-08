@@ -742,8 +742,8 @@ function shopPanel(d) {
   h += `<section><h3>รายการซื้อขายรอบนี้</h3>${log.length ? `<table class="tbl"><tr><th></th><th>ของ</th><th>จำนวน</th><th>ราคา</th><th></th></tr>${log.map((x, i) => `<tr><td>${x.act === 'buy' ? 'ซื้อ' : 'ขาย'}</td><td>${esc(x.name)}${x.sub ? ` <span class="muted">${esc(x.sub)}</span>` : ''}</td>
       <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
   // selling
-  const owned = S.items.filter((x) => !x.magic).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src) })).filter((x) => x.half);
-  h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
+  const owned = S.items.filter((x) => !x.magic).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
+  h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
     <p class="muted">ของที่ไม่มีราคาในหนังสือ ของที่ Pack แตกเป็นชิ้น และ Magic Item ไม่อยู่ในรายการนี้</p></section>`;
   // summary for the thread
   const text = shopSummary(st, S);
@@ -1106,7 +1106,7 @@ function onClick(ev) {
   if (a === 'shopDel') update((s) => { s.shop.log.splice(+b.dataset.i, 1); });
   if (a === 'shopSell') update((s) => {
     s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || [];
-    const n = b.dataset.n; const src = b.dataset.src || undefined; const half = sellPrice(db, n, src);
+    const n = b.dataset.n; const src = b.dataset.src || undefined; const half = sellPrice(db, n, src, b.dataset.cost);
     const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
     if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
   });
