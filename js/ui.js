@@ -593,7 +593,7 @@ function detailsPanel() {
     ${ta('backstory', 'Character Backstory')}</section>
     <section><h2>รูปลักษณ์</h2><div class="row">${inp('age', 'Age')}${inp('height', 'Height')}${inp('weight', 'Weight')}${inp('size', 'Size')}${inp('gender', 'Gender')}${inp('eyes', 'Eyes')}${inp('hair', 'Hair')}${inp('skin', 'Skin')}</div>
     <p class="muted">บรรยายรูปลักษณ์ได้อิสระ แต่ไม่ได้ให้ความสามารถใหม่ (ดูหัวข้อกฎกับการบรรยายใน R01)</p>
-    <label class="block">ลิงก์ภาพตัวละคร <span class="muted">(251×335 ขึ้นไป ต้องเป็นลิงก์ไฟล์ภาพตรง เช่น .png .jpg)</span><input class="wide" data-path="details.appearanceUrl" value="${esc(D.appearanceUrl || '')}"></label>
+    <label class="block">ลิงก์ภาพตัวละคร <span class="muted">(251×335 ขึ้นไป ต้องเป็นลิงก์ไฟล์ภาพตรง เช่น .png .jpg ใช้ทั้งใน Sheet และการ์ดของ Tally ที่หัวโพสต์ แนะนำ Imgur/ImgBB)</span><input class="wide" data-path="details.appearanceUrl" value="${esc(D.appearanceUrl || '')}"></label>
     ${D.appearanceUrl ? `<img class="preview" src="${esc(D.appearanceUrl)}" alt="">` : ''}
     <label class="block">ลิงก์ภาพสัญลักษณ์ <span class="muted">(188×188 ขึ้นไป ไม่ใส่ก็ได้)</span><input class="wide" data-path="details.symbolUrl" value="${esc(D.symbolUrl || '')}"></label></section>`;
 }
@@ -680,6 +680,7 @@ function sheetForms(payload) {
   if (CONFIG.discordPost) {
     h += `<h3>โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
     if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
+    h += `<label>ลิงก์ภาพตัวละครบนการ์ดหัวโพสต์ <span class="muted">(Tally อัปโหลดภาพนี้ขึ้นโพสต์ให้ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB ถ้าเว็บต้นทางไม่ยอมให้ดาวน์โหลด จะใช้ลิงก์ตรง ๆ แทน)</span><input type="text" data-path="details.appearanceUrl" value="${esc(st.details?.appearanceUrl || '')}" placeholder="https://i.imgur.com/....png"></label>`;
     h += postText
       ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
         ${discord && CONFIG.loreUrl ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้ (สำหรับคนที่นำเข้าผ่านเมนูใน Sheet)</button></form><p class="muted">ปุ่มนี้ไม่ต้องให้สิทธิ์ Google ใช้คู่กับวิธี JSON ถ้ากดอัปเดต/สร้าง Sheet ในเว็บ Tally โพสต์ให้แล้ว ไม่ต้องกดซ้ำ</p>` : ''}`
