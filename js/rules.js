@@ -127,7 +127,7 @@ export function slotLevel(slot, d) {
 }
 // Feat picker rows. Ids are the sheet names (unique: Magic Initiate has one row per spell list);
 // a bracket in the sheet name ("Magic Initiate (Druid)") becomes the feat's variant so the spell list follows it.
-export const FEAT_LIST_LABELS = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', feats2014Lineage: 'Feat ยุค 2014', fightingStyles: 'Fighting Style' };
+export const FEAT_LIST_LABELS = { originFeats: 'Origin', generalFeats: 'General', darkGifts: 'Dark Gift', pactFeats: 'Pact', blessings: 'Blessing', feats2014: 'Feat ยุค 2014', feats2014Lineage: 'Feat ยุค 2014', fightingStyles: 'Fighting Style', epicBoons: 'Epic Boon' };
 // C02 (7 ธ.ค. 2026): Custom Lineage เลือก Feat ยุค 2014 ได้เฉพาะตัวที่ไม่เพิ่ม Ability Score และไม่ต้องเป็น Level 4 ขึ้นไป
 export function lineageFeatOk(db, f) {
   const fd = getFeat(db, f);
@@ -189,7 +189,8 @@ export function isFightingStyleOption(db, sheet) {
 const progAt = (prog, lvl) => {
   if (!prog) return 0;
   if (Array.isArray(prog)) return prog[Math.min(lvl, prog.length) - 1] || 0;
-  let v = 0; for (const [k, n] of Object.entries(prog)) if (+k <= lvl) v += n; return v;
+  // {level: total} (5etools: the number known from that level on, not an increase), e.g. Metamagic {2:2, 10:4, 17:6}
+  let v = 0, at = 0; for (const [k, n] of Object.entries(prog)) if (+k <= lvl && +k >= at) { at = +k; v = n; } return v;
 };
 export function classFeaturesAt(db, cls, lvl) {
   const out = [];
@@ -212,7 +213,11 @@ export function subclassLevel(cls) {
   return 3;
 }
 export function isAsiLevel(cls, lvl) {
-  return (cls.classFeatures || []).some((r) => { const s = typeof r === 'string' ? r : r.classFeature; const [n, , , l] = s.split('|'); return n === 'Ability Score Improvement' && +l === lvl; });
+  return (cls.classFeatures || []).some((r) => { const s = typeof r === 'string' ? r : r.classFeature; const [n, , , l] = s.split('|'); return (n === 'Ability Score Improvement' || n === 'Epic Boon') && +l === lvl; });
+}
+// Level 19 "Epic Boon" (2024 classes): an Epic Boon feat or another feat the character qualifies for (no plain +2)
+export function isBoonLevel(cls, lvl) {
+  return (cls.classFeatures || []).some((r) => { const s = typeof r === 'string' ? r : r.classFeature; const [n, , , l] = s.split('|'); return n === 'Epic Boon' && +l === lvl; });
 }
 
 // Spellcasting description for one class (or subclass that grants casting)
@@ -478,7 +483,7 @@ export function derive(db, st) {
 // (base + background + ASI and feats from earlier levels + background/species feats)
 function sumAbilities(st, rows, feats, before) {
   const ab = {};
-  for (const a of ABIL) ab[a] = { base: +st.base[a] || 0, bg: 0, asi: 0, feat: 0 };
+  for (const a of ABIL) ab[a] = { base: +st.base[a] || 0, bg: 0, asi: 0, feat: 0, high: 0 };
   for (const [a, v] of Object.entries(st.background.asi || {})) if (ab[a]) ab[a].bg += +v || 0;
   for (const row of rows) {
     const a = row.lv.asi;
@@ -487,16 +492,19 @@ function sumAbilities(st, rows, feats, before) {
   for (const f of feats) {
     if (!((f.atLevel || 0) < before)) continue;
     for (const abl of f.data?.ability || []) {
-      for (const [k, v] of Object.entries(abl)) if (ab[k] && typeof v === 'number') ab[k].feat += v;
+      // increases that may go past 20 (Epic Boons: "max": 30) are kept apart and added after the cap of 20
+      const k2 = abl.max > 20 ? 'high' : 'feat';
+      for (const [k, v] of Object.entries(abl)) if (ab[k] && typeof v === 'number' && k !== 'max') ab[k][k2] += v;
       if (abl.choose) {
         const pick = f.choices?.ability;
-        if (pick && ab[pick]) ab[pick].feat += abl.choose.amount || 1;
+        if (pick && ab[pick]) ab[pick][k2] += abl.choose.amount || 1;
       }
     }
   }
   for (const a of ABIL) {
     const t = ab[a];
-    t.total = Math.min(20, t.base + t.bg + t.asi + t.feat);
+    t.feat += t.high;
+    t.total = Math.min(t.high ? 30 : 20, Math.min(20, t.base + t.bg + t.asi + t.feat - t.high) + t.high);
     t.mod = mod(t.total);
   }
   return ab;
@@ -758,7 +766,8 @@ function validate(db, st, out) {
       if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
     }
     if (row.classLevel === subclassLevel(row.cls) && !lv.subclass) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Subclass ของ ${row.clsName}`);
-    if (isAsiLevel(row.cls, row.classLevel) && !(lv.asi?.mode === 'feat' ? lv.asi.feat : Object.values(lv.asi?.ab || {}).reduce((a, b) => a + (+b || 0), 0) === 2)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ASI หรือ Feat`);
+    if (isBoonLevel(row.cls, row.classLevel)) { if (!(lv.asi?.mode === 'feat' && lv.asi.feat)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Epic Boon (หรือ Feat อื่น)`); }
+    else if (isAsiLevel(row.cls, row.classLevel) && !(lv.asi?.mode === 'feat' ? lv.asi.feat : Object.values(lv.asi?.ab || {}).reduce((a, b) => a + (+b || 0), 0) === 2)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ASI หรือ Feat`);
   });
 }
 // Same feat twice, same cantrip twice, same spell twice in a spellbook, preparing an always-prepared spell
@@ -824,7 +833,7 @@ export function levelChoices(db, st, d, row) {
   }
   if (EXPERTISE[row.clsName]?.[cl]) ch.push({ type: 'expertise', ...EXPERTISE[row.clsName][cl] });
   if (cl === subclassLevel(cls)) ch.push({ type: 'subclass' });
-  if (isAsiLevel(cls, cl)) ch.push({ type: 'asi' });
+  if (isAsiLevel(cls, cl)) ch.push({ type: 'asi', boon: isBoonLevel(cls, cl) });
   for (const fp of cls.featProgression || []) {
     if (fp.category?.includes('FS') && progAt(fp.progression, cl) > progAt(fp.progression, cl - 1)) ch.push({ type: 'fightingStyle' });
   }

@@ -5,7 +5,7 @@ import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
-import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText } from './sheet.js';
+import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
@@ -16,6 +16,7 @@ export function start(database) {
   db = database;
   try { st = JSON.parse(localStorage.getItem(LS)) || R.newCharacter(); } catch { st = R.newCharacter(); }
   st = migrate(st);
+  importFromHash();
   document.body.addEventListener('click', onClick);
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
@@ -30,6 +31,18 @@ function migrate(o) {
   return o;
 }
 function save() { localStorage.setItem(LS, JSON.stringify(st)); }
+// Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
+function importFromHash() {
+  let o = null;
+  try { o = decodeImport(globalThis.location?.hash); } catch { alert('ลิงก์จาก Sheet ไม่สมบูรณ์ ลองกด "เปิดในเว็บ" ใน Sheet ใหม่'); }
+  if (!o) return;
+  const name = o.state.name || 'ตัวละคร';
+  const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
+  if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
+    st = migrate(o.state); st.sheet = o.sheet || null; save(); tab = 'levels';
+  }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
+}
 function update(fn) { fn(st); save(); render(); }
 
 // ---------- path helpers (data-path="levels.0.asi.mode") ----------
@@ -144,7 +157,7 @@ function species(d) {
       html += `<label>เลือกสาย ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
     }
     if (sp.options.length) {
-      html += `<label>ตัวเลือกของเผ่า (ช่อง Config ใน Sheet) ${sel('species.option', sp.options.map((o) => o.option), st.species.option)}</label>`;
+      html += `<label>ตัวเลือกของเผ่า ${sel('species.option', sp.options.map((o) => o.option), st.species.option)}</label>`;
       if (sp.chooseVersion) {
         const vers = R.speciesVersions(db, sp);
         html += `<label>สายตาม stat ในหนังสือ ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
@@ -359,6 +372,13 @@ function choiceUI(d, row, c, p) {
     }
     case 'asi': {
       const a = lv.asi || {};
+      if (c.boon) {
+        // Level 19 Epic Boon: a feat only (Epic Boon feats first; any other feat the character qualifies for also works)
+        let h = '<div class="pick"><b>Epic Boon</b> <span class="muted">เลือก Epic Boon หรือ Feat อื่นที่ผ่านเงื่อนไข</span>';
+        if (a.mode !== 'feat') h += ` <label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="feat"> เลือก Feat</label>`;
+        else h += featChooser(`${p}.asi.feat`, a.feat, ['epicBoons', 'generalFeats', 'originFeats', 'darkGifts'], 'Epic Boon / Feat', `L${row.charLevel}`);
+        return h + '</div>';
+      }
       let h = `<div class="pick"><b>Ability Score Improvement</b> <label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="asi" ${a.mode === 'asi' ? 'checked' : ''}> เพิ่ม Ability Score</label><label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="feat" ${a.mode === 'feat' ? 'checked' : ''}> รับ Feat</label>`;
       if (a.mode === 'asi') {
         h += '<div class="row">' + R.ABIL.map((k) => `<label>${R.ABIL_SHORT[k]} ${sel(`${p}.asi.ab.${k}`, ['1', '2'], a.ab?.[k], '0')}</label>`).join('') + '</div><p class="muted">รวมได้ +2 (ค่าเดียว +2 หรือสองค่า +1)</p>';
@@ -489,11 +509,7 @@ function exportPanel(d) {
   return `<section><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
     ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
-    <h3>สร้าง Sheet</h3>
-    ${CONFIG.webAppUrl ? `<p>กดปุ่มแล้วจะเปิดแท็บใหม่ สร้าง Sheet ของแคมเปญใน Google Drive ของคุณพร้อมกรอกข้อมูลทั้งหมด ครั้งแรก Google จะขออนุญาต (ขึ้นว่าแอปยังไม่ผ่านการตรวจ ให้กด Advanced → Go to … → Allow)</p>
-      <form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify(payload))}"><button class="primary" type="submit">📄 สร้าง Sheet ใน Google Drive ของฉัน</button></form>
-      <p class="muted">Spell และ Feature ใน Sheet จะมีหมายเหตุ (Note) รายละเอียดติดไปด้วย เอาเมาส์ชี้ที่ชื่อเพื่ออ่าน</p>`
-    : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
+    ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
     ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
     <h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="8">${esc(summaryText(db, st, d))}</textarea>
@@ -502,6 +518,23 @@ function exportPanel(d) {
     ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
     ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}
     <p class="muted">ตัวละครที่ทำค้างไว้ถูกเก็บในเบราว์เซอร์นี้อัตโนมัติ</p></section>`;
+}
+
+// Create a new sheet, or write into this character's sheet (opened from it, or its link pasted here)
+function sheetForms(payload) {
+  const builderUrl = globalThis.location?.href ? location.href.split('#')[0].split('?')[0] : '';
+  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
+  const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
+  let h = '<h3>อัปเดต Sheet เดิม (อัปเลเวล / แก้ตัวละคร)</h3>';
+  h += `<label>ลิงก์ Sheet ของตัวละครนี้ <input type="text" data-path="sheet.url" value="${esc(st.sheet?.url || '')}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>`;
+  if (id) {
+    h += form({ target: id }, '🔄 อัปเดต Sheet เดิม', 'primary');
+    h += `<p class="muted">เขียนค่าใหม่ลง Sheet เดิม ไม่สร้างไฟล์ใหม่ ช่องที่เว็บเคยกรอกแล้วรอบนี้ไม่มี (เช่น Spell ที่เปลี่ยน) จะถูกล้าง ถ้าใน Sheet มีช่องที่แก้เองหลังเว็บเขียนครั้งล่าสุด จะขึ้นรายการให้ดูก่อนเขียนทับ</p>`;
+  } else h += '<p class="muted">เปิดตัวละครจาก Sheet (แท็บ Builder ใน Sheet → "เปิดตัวละครนี้ในเว็บ") หรือวางลิงก์ Sheet ที่สร้างจากเว็บไว้ด้านบน แล้วจะมีปุ่มอัปเดต</p>';
+  h += `<h3>สร้าง Sheet ใหม่</h3><p>กดปุ่มแล้วจะเปิดแท็บใหม่ สร้าง Sheet ของแคมเปญใน Google Drive ของคุณพร้อมกรอกข้อมูลทั้งหมด ครั้งแรก Google จะขออนุญาต (ขึ้นว่าแอปยังไม่ผ่านการตรวจ ให้กด Advanced → Go to … → Allow)</p>`;
+  h += form({}, '📄 สร้าง Sheet ใหม่ใน Google Drive ของฉัน', id ? '' : 'primary');
+  h += '<p class="muted">Spell และ Feature ใน Sheet จะมีหมายเหตุ (Note) รายละเอียดติดไปด้วย เอาเมาส์ชี้ที่ชื่อเพื่ออ่าน / ข้อมูลตัวละครเก็บในแท็บซ่อนของ Sheet ด้วย เปิดกลับมาแก้ในเว็บได้จากแท็บ Builder</p>';
+  return h;
 }
 
 // ---------- picker modal ----------
@@ -818,7 +851,7 @@ function onChange(ev) {
     update((s) => { let cur = getPath(s, path) || []; if (t.checked) { if (cur.length < max) cur = [...cur, t.value]; } else cur = cur.filter((x) => x !== t.value); setPath(s, path, cur); });
     return;
   }
-  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$/.test(t.dataset.path)) render(); return; }
+  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$|^sheet\.url$/.test(t.dataset.path)) render(); return; }
   if (t.dataset.path) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {

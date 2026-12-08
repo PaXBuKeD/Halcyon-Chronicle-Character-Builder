@@ -1,5 +1,5 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -13,6 +13,12 @@ const SPELL_BLOCKS = {
   1: { rows: [100, 101, 102, 103, 104], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
   2: { rows: [106, 107, 108, 109, 110], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
   3: { rows: [112, 113, 114, 115, 116], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+  4: { rows: [118, 119, 120, 121], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  5: { rows: [123, 124, 125, 126], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+  6: { rows: [128, 129, 130, 131], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  7: { rows: [133, 134, 135], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
+  8: { rows: [137, 138, 139], cols: [['M', 'N'], ['W', 'X'], ['AG', 'AH']] },
+  9: { rows: [141, 142, 143], cols: [['C', 'D'], ['M', 'N'], ['W', 'X']] },
 };
 
 export function classString(db, st, d) {
@@ -31,11 +37,12 @@ export function buildSheetPayload(db, st, d, equip) {
   v.T7 = st.species.sheet;
   v.AE7 = Math.max(0, d.level - 1);
   v.AJ11 = st.background.sheet;
-  for (const a of ABIL) v[BASE_CELLS[a]] = +st.base[a];
+  // Sheet v3: the score cell holds the final score (base + background + ASI + feats); the sheet adds
+  // only the D column, items and Barbarian 20 on top. No Engine (old Config) cells for ability increases.
+  const tot = abilitiesBefore(db, st, d, 99);
+  for (const a of ABIL) v[BASE_CELLS[a]] = tot[a].total;
 
-  // background ability increases
-  const bgPicks = Object.entries(st.background.asi || {}).filter(([, n]) => +n > 0).sort((a, b) => b[1] - a[1]);
-  bgPicks.slice(0, 3).forEach(([a, n], i) => { cfg[`C${7 + i}`] = ABIL_FULL[a]; cfg[`D${7 + i}`] = +n; });
+  // background feat, species option, species feat, Cleric/Druid order: still chosen on the hidden Engine tab
   const bgFeat = d.feats.find((f) => f.slot === 'bg');
   if (bgFeat?.chosen) cfg.C11 = sheetFeatName(db, bgFeat);
   if (st.species.option) cfg.C14 = st.species.option;
@@ -43,23 +50,11 @@ export function buildSheetPayload(db, st, d, equip) {
   if (spFeat) cfg.C16 = sheetFeatName(db, spFeat);
   for (const l of st.levels) { if (l.order && l.cls === 'Cleric') cfg.C24 = l.order; if (l.order && l.cls === 'Druid') cfg.C25 = l.order; }
 
-  // ability increases from ASI and feats with a chosen ability
-  const inc = [];
-  for (const row of d.levelRows) {
-    const a = row.lv.asi;
-    if (a?.mode === 'asi') for (const [k, n] of Object.entries(a.ab || {})) if (+n > 0) inc.push([k, +n]);
-  }
-  for (const f of d.feats) if (f.choices?.ability && f.data?.ability?.some((x) => x.choose)) inc.push([f.choices.ability, f.data.ability.find((x) => x.choose).choose.amount || 1]);
-  inc.slice(0, 10).forEach(([k, n], i) => { cfg[`C${35 + i}`] = ABIL_FULL[k]; cfg[`D${35 + i}`] = n; });
-
-  // skills: the sheet ticks only the background's fixed skills itself (BG Info); a skill the player
-  // chose for the background (e.g. Cultist "Arcana + any one") has to be written like any other
+  // skills: Sheet v3 bubbles H25:H42 are plain inputs (Avrae style): 1 = proficient, 'e' = expertise, 0 = none.
+  // Every skill is written, the background's fixed ones too (the sheet no longer ticks them itself).
   SKILLS.forEach((s, i) => {
     const x = d.skills[s.name];
-    if (!x) return;
-    const onlyBg = x.keys.length > 0 && x.keys.every((k) => k === 'bg:fixed');
-    if (x.exp) cfg[`C${52 + i}`] = 'Expertise';
-    else if (!onlyBg) cfg[`C${52 + i}`] = 'Proficient';
+    v[`H${25 + i}`] = !x ? 0 : x.exp ? 'e' : 1;
   });
 
   // feats, fighting styles, ASI lines (fighting styles picked as a subclass option, e.g. College of Swords, go here too;
@@ -146,9 +141,11 @@ export function buildSheetPayload(db, st, d, equip) {
   Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
     .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
 
+  // the character itself rides along: the script keeps it in a hidden tab so the sheet can be opened in the web again
+  const { sheet: _link, ...state } = st;
   return {
-    app: 'halcyon-builder', v: 4, featureNotes: featureNotes(db, st, d),
-    cells: { 'v2.1': v, Additional: add, Config: cfg, Inventory: inv },
+    app: 'halcyon-builder', v: 5, sheet: 'v3', state, featureNotes: featureNotes(db, st, d),
+    cells: { 'v2.1': v, Additional: add, Engine: cfg, Inventory: inv },
     notes: { 'v2.1': notes, Additional: addNotes, Inventory: invNotes },
     styles: { 'v2.1': styles, Additional: addStyles },
     overflow: lay.overflow,
@@ -333,4 +330,21 @@ export function inventoryRows(db, items) {
     } else push(it.name, it.qty, data);
   }
   return rows;
+}
+
+// Sheet ID from a Google Sheets link (or the ID itself)
+export function sheetIdOf(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/\/spreadsheets\/d\/([\w-]{20,})/) || t.match(/^([\w-]{30,})$/);
+  return m ? m[1] : '';
+}
+// #import=<base64url of {state, sheet}> written by the script's "เปิดในเว็บ" page
+export function decodeImport(hash) {
+  const m = String(hash || '').match(/^#import=([\w-]+=*)$/);
+  if (!m) return null;
+  const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const o = JSON.parse(new TextDecoder().decode(bytes));
+  return o && o.state ? o : null;
 }
