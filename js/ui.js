@@ -161,6 +161,7 @@ function landing() {
       <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
       ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
       ${has && st.mode !== 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
+      <p class="muted">มีไฟล์ตัวละคร (.json) อยู่แล้ว: <label class="filebtn">📂 นำเข้าไฟล์ .json มาแก้ต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
     </div>
     <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
@@ -218,6 +219,7 @@ function sidebar(d) {
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
+  <div class="jsonbar">${btn('💾 ส่งออก .json', 'download')} <label class="filebtn">📂 นำเข้า .json<input type="file" accept=".json" data-action="upload" data-mode="${m === 'levelup' ? 'levelup' : 'create'}"></label></div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -225,7 +227,7 @@ function sidebar(d) {
     <div><span>HP</span><b>${d.hp.total || '-'}</b></div>
     <div><span>AC</span><b>${d.ac}</b></div>
     <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
-    <div><span>Speed</span><b>${esc(String(d.speed))}</b></div>
+    <div${d.speedNote ? ` title="${esc(d.speedNote)}"` : ''}><span>Speed</span><b>${esc(String(d.speed))}</b></div>
   </div>
   <div class="abils">${ab}</div>
   ${d.hp.rows.length ? details(`HP ${d.hp.total} มาจากไหน`, `<table class="tbl small">${hpRows}</table><p class="muted">Level 1 ได้ Hit Die เต็ม Level ต่อไปใช้ค่าเฉลี่ย (ตามที่ Sheet คำนวณ)</p>`) : ''}
@@ -1081,7 +1083,8 @@ function onChange(ev) {
     f.text().then((txt) => {
       try {
         const o = JSON.parse(txt); st = migrate(o.state && o.app ? o.state : o);
-        if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+        if (t.dataset.mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
+        else if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
         atHome = false; save(); render();
       } catch { alert('ไฟล์ไม่ถูกต้อง'); }
     });

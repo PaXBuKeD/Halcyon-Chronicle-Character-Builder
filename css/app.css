@@ -254,3 +254,6 @@ details.parent { margin-top: 10px; }
 .pill.in { background: #2f6db5; border-color: #4a90d9; color: #fff; }
 .pill.out { background: #9b2c2c; border-color: #c44; color: #fff; text-decoration: line-through; }
 @media (max-width: 700px) { .fpanel { max-height: 55vh; } .pill { padding: 6px 10px; font-size: 13px; } }
+
+.jsonbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.jsonbar button, .jsonbar .filebtn { font-size: 12px; }

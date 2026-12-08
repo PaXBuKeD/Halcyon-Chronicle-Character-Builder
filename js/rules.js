@@ -472,6 +472,21 @@ export function derive(db, st) {
 
   // speed
   out.speed = sp?.speed || (race?.speed?.walk ?? race?.speed ?? 30);
+  // walking speed bonuses from feats and class features (the sheet works these out itself; this is the summary on the web)
+  {
+    const FEAT_SPEED = { speedy: 10, mobile: 10, 'squat nimbleness': 5, 'boon of speed': 30 };
+    const lv = (c) => out.levelRows.filter((r) => r.clsName === c).length;
+    const parts = [];
+    for (const f of out.feats) { const b = FEAT_SPEED[String(f.name || '').toLowerCase()]; if (b) parts.push([f.name, b]); }
+    const monk = lv('Monk'); if (monk >= 2) parts.push(['Unarmored Movement', [0, 0, 10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 25, 25, 25, 25, 30, 30, 30][monk]]);
+    if (lv('Barbarian') >= 5) parts.push(['Fast Movement', 10]);
+    const base = parseInt(out.speed, 10);
+    if (parts.length && Number.isFinite(base)) {
+      out.speedBonus = parts;
+      out.speed = `${base + parts.reduce((t, [, b]) => t + b, 0)} ft.`;
+      out.speedNote = parts.map(([n, b]) => `${n} +${b}`).join(', ') + (parts.some(([n]) => /Movement/.test(n)) ? ' (ไม่สวมเกราะหนัก/ไม่สวมเกราะ ตามเงื่อนไขของ Feature)' : '');
+    }
+  }
 
   // optional features (invocations etc.): first, their spells become grants
   deriveOptions(db, st, out);
