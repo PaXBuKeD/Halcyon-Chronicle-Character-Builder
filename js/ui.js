@@ -678,7 +678,8 @@ function sheetForms(payload) {
     h += `<h3>โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
     if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
     h += postText
-      ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}`
+      ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
+        ${discord && CONFIG.loreUrl ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้ (สำหรับคนที่นำเข้าผ่านเมนูใน Sheet)</button></form><p class="muted">ปุ่มนี้ไม่ต้องให้สิทธิ์ Google ใช้คู่กับวิธี JSON ถ้ากดอัปเดต/สร้าง Sheet ในเว็บ Tally โพสต์ให้แล้ว ไม่ต้องกดซ้ำ</p>` : ''}`
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
   }
   h += '<h3>อัปเดต Sheet เดิม (อัปเลเวล / แก้ตัวละคร)</h3>';
