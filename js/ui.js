@@ -46,7 +46,7 @@ function importFromHash() {
   const name = o.state.name || 'ตัวละคร';
   const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
   if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
-    atHome = false; st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length;
+    atHome = false; st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
     st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup';
   }
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
@@ -672,7 +672,8 @@ function sheetForms(payload) {
   const thread = st.shop?.thread || '';
   const postText = CONFIG.discordPost ? threadPost(db, st, lastD || R.derive(db, st)) : '';
   const sid = sheetIdOf(st.sheet?.url) || st.sheet?.id || '';
-  const header = headerEmbed(payload.cells?.['v2.1'] || {}, sid);
+  // the card's picture changes only when a link is put in for this post; otherwise the card keeps its picture
+  const header = headerEmbed({ ...(payload.cells?.['v2.1'] || {}), C176: st.cardImg || '', I176: '' }, sid);
   const discord = postText && THREAD_RE.test(thread) ? { thread, text: postText, header } : null;
   const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
@@ -680,7 +681,7 @@ function sheetForms(payload) {
   if (CONFIG.discordPost) {
     h += `<h3>โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
     if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
-    h += `<label>ลิงก์ภาพตัวละครบนการ์ดหัวโพสต์ <span class="muted">(Tally อัปโหลดภาพนี้ขึ้นโพสต์ให้ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB ถ้าเว็บต้นทางไม่ยอมให้ดาวน์โหลด จะใช้ลิงก์ตรง ๆ แทน)</span><input type="text" data-path="details.appearanceUrl" value="${esc(st.details?.appearanceUrl || '')}" placeholder="https://i.imgur.com/....png"></label>`;
+    h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใส่เมื่ออยากเปลี่ยนภาพ Tally อัปโหลดภาพนี้ขึ้นโพสต์ให้ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
     h += postText
       ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
         ${discord && CONFIG.loreUrl ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้ (สำหรับคนที่นำเข้าผ่านเมนูใน Sheet)</button></form><p class="muted">ปุ่มนี้ไม่ต้องให้สิทธิ์ Google ใช้คู่กับวิธี JSON ถ้ากดอัปเดต/สร้าง Sheet ในเว็บ Tally โพสต์ให้แล้ว ไม่ต้องกดซ้ำ</p>` : ''}`
@@ -1105,7 +1106,7 @@ function onClick(ev) {
     const txt = prompt('วาง JSON จาก Sheet (เมนู Halcyon → ส่งออก) หรือโค้ดจากเว็บ:');
     if (txt) readSheetCode(txt.trim()).then((o) => {
       st = migrate(o.state && o.app ? o.state : o);
-      if (b.dataset.mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else st.mode = st.mode || 'create';
+      if (b.dataset.mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else st.mode = st.mode || 'create';
       atHome = false; save(); render();
     }).catch(() => alert('ข้อความไม่ใช่ JSON หรือโค้ดของ Halcyon Character Builder'));
   }
@@ -1121,7 +1122,7 @@ function onChange(ev) {
       try {
         const o = JSON.parse(txt); st = migrate(o.state && o.app ? o.state : o);
         if (t.dataset.mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
-        else if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+        else if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
         atHome = false; save(); render();
       } catch { alert('ไฟล์ไม่ถูกต้อง'); }
     });
