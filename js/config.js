@@ -39,14 +39,13 @@ export const CONFIG = {
     sheetCopy: 'https://docs.google.com/spreadsheets/d/1bQxGrSojKrIogTptXOGV4wsxuJPWPCAN4SbLbYxTGcQ/copy',
   },
   // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
-  // Sheet v3 ต้อง Deploy สคริปต์ใหม่จาก Sheet v3 แล้วใส่ลิงก์ใหม่ที่นี่ (ลิงก์ด้านล่างยังเป็นของ v2.1)
   webAppUrl: 'https://script.google.com/macros/s/AKfycbzzyXZIjE6D216oR8L7USo3XgAbTgCyi1EwYbD73K95uP0WgH7e7eJ_vmi6PSjruLvjaA/exec',
   cacheDays: 7,
   maxLevel: 20,
   // ตัวใหม่สร้างได้ถึง Level นี้ (R01: เริ่มที่ Level 1 หรือ 5) Level ต่อจากนั้นใช้โหมดอัปเลเวล
   createMaxLevel: 5,
   // ปุ่มโพสต์สรุปซื้อขายลง thread ของตัวละคร: เปิดเมื่อ DM ใส่ Discord Webhook ในสคริปต์แล้ว (ดู README)
-  discordPost: false,
+  discordPost: true,
 };
 
 // ?data=local loads from ./mirror/ (for testing without internet)
