@@ -528,6 +528,15 @@ export function abilitiesBefore(db, st, d, charLevel) {
 }
 
 // Background feat options: [{fixed:{name,source,variant}} | {list:'originFeats'|'darkGifts'|'pactFeats'|'blessings'}]
+// The background's fixed feat cannot be taken by this character (species prerequisite): the reason, else ''
+export function bgFeatProblem(db, st, d, bg) {
+  const opts = bgFeatOptions(db, bg);
+  if (!(opts.length === 1 && opts[0].fixed)) return '';
+  const fd = getFeat(db, opts[0].fixed);
+  if (!fd?.prerequisite || !d.race) return '';
+  const r = checkPrereq(db, st, d, fd.prerequisite, { charLevel: 0, slot: 'bg' });
+  return r.ok ? '' : `Feat ${fd.name} ต้องเป็น ${r.why}`;
+}
 export function bgFeatOptions(db, bg) {
   const out = [];
   for (const f of bg.feats || []) {
@@ -769,9 +778,10 @@ function validate(db, st, out) {
   // feats: prerequisites, fighting style class limits, feats from options
   for (const f of out.feats) {
     if (f.fs) { const a = fsAllowed(f.data, f.cls); if (!a.ok) I.push(`Fighting Style ${f.name}: ${a.why}`); }
-    if (!f.data?.prerequisite || (f.slot === 'bg' && !f.chosen)) continue;
+    if (!f.data?.prerequisite) continue;
     const r = checkPrereq(db, st, out, f.data.prerequisite, { charLevel: slotLevel(f.slot, out), slot: f.slot });
-    if (!r.ok) I.push(`Feat ${f.name} (${f.from}): ไม่ผ่านเงื่อนไข (${r.why})`);
+    // a background that always gives this feat (Changeling Traveler -> Focused Personas) is only for that species
+    if (!r.ok) I.push(f.slot === 'bg' && !f.chosen ? `Background ${out.bg?._camp?.display || out.bg?.name || ''} ให้ Feat ${f.name} ซึ่งต้องเป็น ${r.why} ให้เปลี่ยน Background หรือ Species` : `Feat ${f.name} (${f.from}): ไม่ผ่านเงื่อนไข (${r.why})`);
   }
   for (const o of out.optFeatSlots) if (!st.optFeats?.[o.sheet]?.feat) I.push(`${o.name}: ยังไม่ได้เลือก Feat`);
   duplicateChecks(db, st, out);
@@ -1200,8 +1210,11 @@ export function checkPrereq(db, st, d, prerequisite, ctx = {}) {
       }
       case 'feat': return { text: 'Feat ' + v.map((x) => title(String(x).split('|')[2] || String(x).split('|')[0])).join(' หรือ '), ok: v.some((x) => { const nm = norm(String(x).split('|')[0].split(';')[0].replace(/\(.*\)/, '')); return otherFeats.some((f) => norm(f.name) === nm); }) };
       case 'race': {
-        const special = v.filter((r) => r.displayEntry && !/@race/.test(r.displayEntry));
-        const ok = v.some((r) => (raceNames.includes(norm(r.name)) || new RegExp(`\\b${String(r.name).replace(/[^\w ]/g, '.')}\\b`, 'i').test(raceSheet))
+        // "a Small race" (Squat Nimbleness): the species' size, or the size picked when it may be Small or Medium
+        const sizes = st.species?.size ? [st.species.size] : d.race?.size || [];
+        const small = (r) => /^small race$/i.test(r.name) && sizes.length > 0 && sizes.every((z) => z === 'S');
+        const special = v.filter((r) => r.displayEntry && !/@race/.test(r.displayEntry) && !/^small race$/i.test(r.name));
+        const ok = v.some(small) || v.some((r) => (raceNames.includes(norm(r.name)) || new RegExp(`\\b${String(r.name).replace(/[^\w ]/g, '.')}\\b`, 'i').test(raceSheet))
           && (!r.subrace || raceNames.concat(norm(raceSheet)).some((x) => x.includes(norm(r.subrace)))));
         return { text: 'Species ' + v.map((r) => untag(r.displayEntry) || title(r.name + (r.subrace ? ` (${r.subrace})` : ''))).join(' หรือ '), ok: ok ? true : special.length ? null : false };
       }

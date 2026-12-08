@@ -277,6 +277,8 @@ function background(d) {
     if (opts.length === 1 && opts[0].fixed) {
       const f = opts[0].fixed;
       html += `<h4>Origin Feat</h4><p><b>${esc(sheetFeatName(db, f))}</b>${star(f.name)} ${book(f.source)}</p>`;
+      const bad = R.bgFeatProblem(db, st, d, bg);
+      if (bad) html += `<p class="warn">Background นี้ใช้กับ Species ของตัวละครไม่ได้: ${esc(bad)} ให้เปลี่ยน Background หรือ Species</p>`;
       html += featSubChoices({ ...f, choices: st.background.featChoices || {} }, 'background.featChoices', d, 'bg');
     } else if (opts.length) {
       const lists = [...new Set(opts.map((o) => o.list).filter(Boolean))];
@@ -740,9 +742,11 @@ function onClick(ev) {
       title: 'เลือก Background', selected: st.background.sheet ? [st.background.sheet] : [], items: db.campaign.backgrounds.map((b) => {
         const bg = db.bgByKey.get(key(b.name, b.source));
         const ab = R.bgAbilities(bg).map((a) => R.ABIL_SHORT[a]);
-        return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}`, f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), 'Origin Feat': b.feat || '', หนังสือ: b.book } };
+        // a background whose fixed feat needs another species (Changeling Traveler) cannot be picked
+        const why = bg ? R.bgFeatProblem(db, st, d, bg) : '';
+        return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && st.background.sheet !== b.sheet, why, f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), 'Origin Feat': b.feat || '', หนังสือ: b.book } };
       }),
-      detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3><p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${renderEntries(bg?.entries || [])}`; },
+      detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3>${it.why ? `<p class="warn">เลือกไม่ได้: ${esc(it.why)}</p>` : ''}<p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${renderEntries(bg?.entries || [])}`; },
       onDone: ([id]) => update((s) => { if (s.background.sheet !== id) R.clearPicks(s, 'bg|'); s.background = { ...R.newCharacter().background, sheet: id }; }),
     });
   }
