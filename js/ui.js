@@ -167,7 +167,8 @@ function landing() {
     <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <ol class="muted"><li>เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → <b>เปิดตัวละครนี้ในเว็บ</b> (เว็บจะเปิดตัวละครให้เอง)</li>
-      <li>หรือเปิดไฟล์ .json ที่ดาวน์โหลดเก็บไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li></ol>
+      <li>หรือเปิดไฟล์ .json ที่ดาวน์โหลดเก็บไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li>
+      <li>หรือวาง JSON ที่คัดลอกจาก Sheet (เมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON): <button data-action="pasteJson" data-mode="levelup">📥 วาง JSON จาก Sheet</button></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
     </div></div></section>`;
 }
