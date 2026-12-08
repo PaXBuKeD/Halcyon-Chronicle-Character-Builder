@@ -8,6 +8,7 @@ import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.j
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions } from './featurechoices.js';
 import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
+import { threadPost, baselineOf, THREAD_RE } from './tally.js';
 import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
@@ -43,7 +44,7 @@ function importFromHash() {
   const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
   if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
     atHome = false; st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length;
-    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; save(); tab = 'levelup';
+    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup';
   }
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
@@ -591,9 +592,21 @@ function exportPanel(d) {
 // Create a new sheet, or write into this character's sheet (opened from it, or its link pasted here)
 function sheetForms(payload) {
   const builderUrl = globalThis.location?.href ? location.href.split('#')[0].split('?')[0] : '';
-  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
+  // Tally posts the level-up and shop record to the character's thread after the sheet is written
+  const thread = st.shop?.thread || '';
+  const postText = CONFIG.discordPost ? threadPost(db, st, lastD || R.derive(db, st)) : '';
+  const discord = postText && THREAD_RE.test(thread) ? { thread, text: postText } : null;
+  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
-  let h = '<h3>อัปเดต Sheet เดิม (อัปเลเวล / แก้ตัวละคร)</h3>';
+  let h = '';
+  if (CONFIG.discordPost) {
+    h += `<h3>โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
+    if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
+    h += postText
+      ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}`
+      : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
+  }
+  h += '<h3>อัปเดต Sheet เดิม (อัปเลเวล / แก้ตัวละคร)</h3>';
   h += `<label>ลิงก์ Sheet ของตัวละครนี้ <input type="text" data-path="sheet.url" value="${esc(st.sheet?.url || '')}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>`;
   if (id) {
     h += form({ target: id }, '🔄 อัปเดต Sheet เดิม', 'primary');
@@ -628,8 +641,7 @@ function shopPanel(d) {
   if (text) {
     h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
     if (CONFIG.webAppUrl && CONFIG.discordPost) {
-      h += `<label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(st.shop?.thread || '')}" placeholder="https://discord.com/channels/..."></label>`;
-      if (/discord(app)?\.com\/channels\/\d+\/\d+/.test(st.shop?.thread || '')) h += `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(st.shop.thread)}"><input type="hidden" name="name" value="${esc(st.name || '')}"><input type="hidden" name="text" value="${esc(text)}"><button type="submit">📨 โพสต์สรุปลง thread</button></form><p class="muted">Tally จะโพสต์ให้ใน thread ยังต้องอัปเดต Sheet เองด้วยปุ่มในแท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'}</p>`;
+      h += `<p class="muted">Tally จะโพสต์สรุปนี้ลง thread ของตัวละครให้เอง ตอนกดอัปเดต/สร้าง Sheet ในแท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'} (ใส่ลิงก์ thread ที่แท็บนั้น)</p>`;
     }
     h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนกด${st.mode === 'levelup' ? ' "อัปเดต Sheet เดิม"' : 'สร้าง Sheet'}</p></section>`;
   }
@@ -961,6 +973,7 @@ function onClick(ev) {
     const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
     if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
   });
+  if (a === 'copyTally') { try { navigator.clipboard.writeText($('#tallypost').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#tallypost').select(); } }
   if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
@@ -984,7 +997,7 @@ function onChange(ev) {
     f.text().then((txt) => {
       try {
         const o = JSON.parse(txt); st = migrate(o.state && o.app ? o.state : o);
-        if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+        if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
         atHome = false; save(); render();
       } catch { alert('ไฟล์ไม่ถูกต้อง'); }
     });
