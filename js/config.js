@@ -39,7 +39,7 @@ export const CONFIG = {
     sheetCopy: 'https://docs.google.com/spreadsheets/d/1Yp3Byh25DM7uI__hXw7_qZLJZjVpmaYogYh6DV1s1UY/copy',
   },
   // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
-  webAppUrl: 'https://script.google.com/macros/s/AKfycbzzyXZIjE6D216oR8L7USo3XgAbTgCyi1EwYbD73K95uP0WgH7e7eJ_vmi6PSjruLvjaA/exec',
+  webAppUrl: 'https://script.google.com/macros/s/AKfycbwu-XVCVZJ1rSkTnbbfm5htXKkRIXL5nRLVcsA9kroyPUXBXjz69HOy7XZcnTn1NTXT3w/exec',
   // Notion lore (Background, Species): the second Apps Script deployment, Execute as "Me", access "Anyone" (README)
   loreUrl: 'https://script.google.com/macros/s/AKfycbxJ8iGd_2ByWqwcYHEXDr_Gmoh9FaYu_vP2XaYJMBk9cg4AlFE7Ou5lDq10mxglg8WdDw/exec',
   cacheDays: 7,
