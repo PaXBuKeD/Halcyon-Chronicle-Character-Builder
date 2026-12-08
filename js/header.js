@@ -29,7 +29,10 @@ export function headerEmbed(c, sheetId) {
   if (isUrl(c.I176)) e.thumbnail = { url: clean(c.I176) };
   return e;
 }
+// a Discord user ID (or <@id>) makes a real mention; a plain name stays text
 export const playerLine = (player, fallback) => {
-  const p = clean(player).replace(/^@/, '');
+  const raw = clean(player); const id = (raw.match(/^<@!?(\d{15,21})>$/) || raw.match(/^(\d{15,21})$/) || [])[1];
+  if (id) return `**Player:** <@${id}>`;
+  const p = raw.replace(/^@/, '');
   return `**Player:** ${p ? '@' + p : clean(fallback)}`;
 };

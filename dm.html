@@ -19,7 +19,7 @@
   <h1>โพสต์ตัวละครที่ตรวจผ่าน</h1>
   <p class="muted">สำหรับ DM: วางลิงก์ Sheet ของตัวละคร (ต้องแชร์แบบ Anyone with the link) เว็บจะอ่านชื่อ Class Background Species เพศ อายุ แล้วทำข้อความไว้โพสต์ใน forum ตัวละคร</p>
   <label>ลิงก์ Google Sheet ของตัวละคร <input id="url" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
-  <label>Player (ชื่อใน Discord สำหรับแท็ก เช่น valennite) <input id="player" placeholder="valennite"></label>
+  <label>Player: ใส่ User ID ของ Discord เพื่อให้แท็กเด้งจริง (คลิกขวาที่ชื่อผู้เล่น → Copy User ID ต้องเปิด Developer Mode ใน Settings → Advanced) หรือพิมพ์ชื่อเฉย ๆ ก็ได้ <input id="player" placeholder="123456789012345678 หรือ valennite"></label>
   <div class="dmrow"><button class="primary" id="go">อ่าน Sheet</button> <a href="./">← กลับไปหน้า Character Builder</a></div>
   <p id="st" class="muted"></p>
   <label>ชื่อโพสต์ (ชื่อตัวละคร) <input id="title" readonly></label>
@@ -55,7 +55,7 @@ function build(v, url) {
     `**Gender:** ${v.C150}`,
     `**Race:** ${v.T7}`,
     `**Age:** ${v.C148}`,
-    `**Player:** ${p ? '@' + p : v.AE5}`,
+    playerLine($('#player').value, v.AE5),
   ].join('\n');
 }
 let last = null;
