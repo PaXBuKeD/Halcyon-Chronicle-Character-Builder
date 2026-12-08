@@ -257,3 +257,5 @@ details.parent { margin-top: 10px; }
 
 .jsonbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .jsonbar button, .jsonbar .filebtn { font-size: 12px; }
+.fmode { font-size: 11px; padding: 1px 6px; margin-right: 4px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.fmode.and { border-color: #4a90d9; color: #9cc8ff; }

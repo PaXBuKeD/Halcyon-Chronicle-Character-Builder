@@ -737,15 +737,18 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     .map((n) => [n, [...new Set(items.flatMap((i) => facetVals(i, n)).filter((x) => x !== undefined && x !== null && x !== '').map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))])
     .filter(([, v]) => v.length > 1));
   const facetNames = Object.keys(facetOpts);
+  // facets where an item can have several values (Ability Score, Skill, Trait…) start as "must have all"
+  const fmode = Object.fromEntries(facetNames.map((n) => [n, items.some((i) => facetVals(i, n).length > 1) ? 'and' : 'or']));
   m.innerHTML = `<div class="mbox"><div class="mhead"><b>${title}</b><button data-m="close">✕</button></div>
     <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา...">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}</div>
     ${hasGroups ? `<div class="groupchips"><button class="gchip on" data-g="">ทั้งหมด</button>${groups.map((v) => `<button class="gchip" data-g="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
-    ${facetNames.length ? `<div class="fpanel" hidden><div class="fhint muted">กด 1 ครั้ง <span class="pill in">เอา</span> · 2 ครั้ง <span class="pill out">ไม่เอา</span> · 3 ครั้ง ยกเลิก <button class="flink" data-m="fclear">ล้างทั้งหมด</button></div>${facetNames.map((n) => `<div class="fsec"><div class="fname">${esc(n)}<button class="flink" data-m="fclr" data-f="${esc(n)}">ล้าง</button></div><div class="fpills">${facetOpts[n].map((v) => `<button class="pill" data-m="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}</div>
+    ${facetNames.length ? `<div class="fpanel" hidden><div class="fhint muted">กด 1 ครั้ง <span class="pill in">เอา</span> · 2 ครั้ง <span class="pill out">ไม่เอา</span> · 3 ครั้ง ยกเลิก <button class="flink" data-m="fclear">ล้างทั้งหมด</button></div>${facetNames.map((n) => `<div class="fsec"><div class="fname">${esc(n)}<span><button class="fmode" data-m="fmode" data-f="${esc(n)}"></button><button class="flink" data-m="fclr" data-f="${esc(n)}">ล้าง</button></span></div><div class="fpills">${facetOpts[n].map((v) => `<button class="pill" data-m="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}</div>
     <div class="mbody"><div class="mlist"></div><div class="mright"><button class="mback" data-m="back">← กลับไปที่รายการ</button><div class="mtray"></div><div class="mdetail"></div></div></div>
     <div class="mfoot"></div></div>`;
   m.hidden = false;
   const drawFilters = () => {
     m.querySelectorAll('.pill[data-v]').forEach((p) => { const v = fsel[p.dataset.f]?.[p.dataset.v] || 0; p.classList.toggle('in', v === 1); p.classList.toggle('out', v === -1); });
+    m.querySelectorAll('.fmode').forEach((x) => { const and = fmode[x.dataset.f] === 'and'; x.textContent = and ? 'ต้องมีทุกอัน' : 'มีอันใดก็ได้'; x.title = 'สีน้ำเงินหลายอัน: กดเพื่อสลับระหว่าง "ต้องมีทุกอัน" กับ "มีอันใดก็ได้"'; x.classList.toggle('and', and); });
     const n = activeCount(fsel); const fb = $('.fbtn', m);
     if (fb) { fb.textContent = `ตัวกรอง${n ? ` (${n})` : ''} ${fopen ? '▴' : '▾'}`; fb.classList.toggle('on', n > 0); }
     const fp = $('.fpanel', m); if (fp) fp.hidden = !fopen;
@@ -754,7 +757,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   const drawList = () => {
     const el = $('.mlist', m); const top = el.scrollTop;
     const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
-      && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel));
+      && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel, fmode));
     el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}">${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
     el.scrollTop = top;
   };
@@ -777,6 +780,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
       if (v) f[b.dataset.v] = v; else delete f[b.dataset.v];
       drawFilters(); drawList(); return;
     }
+    if (b?.dataset.m === 'fmode') { fmode[b.dataset.f] = fmode[b.dataset.f] === 'and' ? 'or' : 'and'; drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'fclr') { delete fsel[b.dataset.f]; drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'fclear') { Object.keys(fsel).forEach((k) => delete fsel[k]); drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'rm') { chosen = chosen.filter((x) => x !== b.dataset.id); drawList(); drawRight(); return; }

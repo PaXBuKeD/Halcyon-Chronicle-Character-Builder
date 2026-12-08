@@ -73,11 +73,12 @@ export function featPrereqs(fd) {
 
 // sel: { facet: { value: 1 (want) | -1 (don't want) } }. Within a facet: has any wanted value, and no unwanted one.
 // Facets together: every facet must pass.
-export function passes(vals, sel) {
+// modes: { facet: 'and' | 'or' }. 'and' = must have every blue value, 'or' = at least one.
+export function passes(vals, sel, modes = {}) {
   for (const [facet, m] of Object.entries(sel)) {
     const want = Object.keys(m).filter((v) => m[v] === 1); const no = Object.keys(m).filter((v) => m[v] === -1);
     const have = vals(facet).map(String);
-    if (want.length && !want.some((v) => have.includes(v))) return false;
+    if (want.length && !(modes[facet] === 'and' ? want.every((v) => have.includes(v)) : want.some((v) => have.includes(v)))) return false;
     if (no.some((v) => have.includes(v))) return false;
   }
   return true;
