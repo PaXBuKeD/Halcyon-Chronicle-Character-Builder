@@ -9,6 +9,7 @@ import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions } from './featurechoices.js';
 import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
 import { threadPost, baselineOf, THREAD_RE } from './tally.js';
+import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -122,8 +123,8 @@ function loreCard(kind, camp, rulesHtml, rulesLabel = 'กฎจากหนั�
       ${par ? `<details class="parent" data-lore-lazy="${esc(par.id)}"><summary>ภาพรวมของ ${esc(String(par.props['ชื่อ']).split(' (')[0])}</summary><div class="loretext"></div></details>` : ''}`;
   }
   return `<div class="lorecard"><div class="ltabs">
-    <input type="radio" name="${id}" id="${id}a" checked><label for="${id}a">ในโลก Telluria</label>
-    <input type="radio" name="${id}" id="${id}b"><label for="${id}b">${rulesLabel}</label>
+    <input type="radio" name="${id}" id="${id}b" checked><label for="${id}b">${rulesLabel}</label>
+    <input type="radio" name="${id}" id="${id}a"><label for="${id}a">ในโลก Telluria</label>
     <div class="lpane la parchment">${lore}</div><div class="lpane lb">${rulesHtml || '<p class="muted">-</p>'}</div></div></div>`;
 }
 
@@ -712,21 +713,32 @@ function shopPanel(d) {
 function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail }) {
   const m = $('#modal');
   let chosen = [...selected]; let q = ''; let focus = selected[0] || null;
-  const fsel = {};
-  const facetVals = (i, name) => (name === 'หมวด' ? [i.group] : [].concat(i.f?.[name] ?? []));
-  const facetNames = [...new Set(items.flatMap((i) => Object.keys(i.f || {})))];
-  if (new Set(items.map((i) => i.group).filter(Boolean)).size > 1) facetNames.unshift('หมวด');
-  const facetOpts = Object.fromEntries(facetNames.map((n) => [n, [...new Set(items.flatMap((i) => facetVals(i, n)).filter((x) => x !== undefined && x !== null && x !== ''))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))]));
+  let grp = ''; const fsel = {}; let fopen = false;
+  const facetVals = (i, name) => [].concat(i.f?.[name] ?? []);
+  const hasGroups = new Set(items.map((i) => i.group).filter(Boolean)).size > 1;
+  const groups = hasGroups ? [...new Set(items.map((i) => i.group).filter(Boolean))] : [];
+  const facetOpts = Object.fromEntries([...new Set(items.flatMap((i) => Object.keys(i.f || {})))]
+    .map((n) => [n, [...new Set(items.flatMap((i) => facetVals(i, n)).filter((x) => x !== undefined && x !== null && x !== '').map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))])
+    .filter(([, v]) => v.length > 1));
+  const facetNames = Object.keys(facetOpts);
   m.innerHTML = `<div class="mbox"><div class="mhead"><b>${title}</b><button data-m="close">✕</button></div>
-    <div class="mtools"><input id="mq" placeholder="ค้นหา..."><div class="facets">${facetNames.includes('หมวด') ? `<div class="groupchips"><button class="gchip on" data-g="">ทั้งหมด</button>${facetOpts['หมวด'].map((v) => `<button class="gchip" data-g="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}${facetNames.filter((n) => n !== 'หมวด').map((n) => `<label>${esc(n)} <select data-facet="${esc(n)}"><option value="">ทั้งหมด</option>${facetOpts[n].map((v) => `<option>${esc(v)}</option>`).join('')}</select></label>`).join('')}${facetNames.length ? '<button data-m="clearf">ล้างตัวกรอง</button>' : ''}</div></div>
+    <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา...">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}</div>
+    ${hasGroups ? `<div class="groupchips"><button class="gchip on" data-g="">ทั้งหมด</button>${groups.map((v) => `<button class="gchip" data-g="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
+    ${facetNames.length ? `<div class="fpanel" hidden><div class="fhint muted">กด 1 ครั้ง <span class="pill in">เอา</span> · 2 ครั้ง <span class="pill out">ไม่เอา</span> · 3 ครั้ง ยกเลิก <button class="flink" data-m="fclear">ล้างทั้งหมด</button></div>${facetNames.map((n) => `<div class="fsec"><div class="fname">${esc(n)}<button class="flink" data-m="fclr" data-f="${esc(n)}">ล้าง</button></div><div class="fpills">${facetOpts[n].map((v) => `<button class="pill" data-m="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}</div>
     <div class="mbody"><div class="mlist"></div><div class="mright"><button class="mback" data-m="back">← กลับไปที่รายการ</button><div class="mtray"></div><div class="mdetail"></div></div></div>
     <div class="mfoot"></div></div>`;
   m.hidden = false;
+  const drawFilters = () => {
+    m.querySelectorAll('.pill[data-v]').forEach((p) => { const v = fsel[p.dataset.f]?.[p.dataset.v] || 0; p.classList.toggle('in', v === 1); p.classList.toggle('out', v === -1); });
+    const n = activeCount(fsel); const fb = $('.fbtn', m);
+    if (fb) { fb.textContent = `ตัวกรอง${n ? ` (${n})` : ''} ${fopen ? '▴' : '▾'}`; fb.classList.toggle('on', n > 0); }
+    const fp = $('.fpanel', m); if (fp) fp.hidden = !fopen;
+  };
   const byId = new Map(items.map((i) => [i.id, i]));
   const drawList = () => {
     const el = $('.mlist', m); const top = el.scrollTop;
     const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
-      && Object.entries(fsel).every(([n, v]) => !v || facetVals(i, n).map(String).includes(v)));
+      && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel));
     el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}">${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
     el.scrollTop = top;
   };
@@ -737,14 +749,20 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     $('.mfoot', m).innerHTML = multi ? `<button data-m="ok" class="primary">ตกลง (${chosen.length}/${max})</button>` : chosen.length ? '<button data-m="ok" class="primary">เลือก</button>' : '';
   };
   const qi = $('#mq', m); qi.oninput = () => { q = qi.value; drawList(); };
-  m.querySelectorAll('[data-facet]').forEach((s) => { s.onchange = () => { fsel[s.dataset.facet] = s.value; drawList(); }; });
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-m]');
     if (b?.dataset.m === 'close') { m.hidden = true; m.classList.remove('showdetail'); return; }
     if (b?.dataset.m === 'back') { focus = null; drawList(); drawRight(); return; }
     const g = ev.target.closest('.gchip');
-    if (g) { fsel['หมวด'] = g.dataset.g; m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', x === g)); drawList(); return; }
-    if (b?.dataset.m === 'clearf') { Object.keys(fsel).forEach((k) => delete fsel[k]); m.querySelectorAll('[data-facet]').forEach((s) => { s.value = ''; }); m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', !x.dataset.g)); drawList(); return; }
+    if (g) { grp = g.dataset.g; m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', x === g)); drawList(); return; }
+    if (b?.dataset.m === 'ftoggle') { fopen = !fopen; drawFilters(); return; }
+    if (b?.dataset.m === 'pill') {
+      const f = (fsel[b.dataset.f] = fsel[b.dataset.f] || {}); const v = nextState(f[b.dataset.v] || 0);
+      if (v) f[b.dataset.v] = v; else delete f[b.dataset.v];
+      drawFilters(); drawList(); return;
+    }
+    if (b?.dataset.m === 'fclr') { delete fsel[b.dataset.f]; drawFilters(); drawList(); return; }
+    if (b?.dataset.m === 'fclear') { Object.keys(fsel).forEach((k) => delete fsel[k]); drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'rm') { chosen = chosen.filter((x) => x !== b.dataset.id); drawList(); drawRight(); return; }
     if (b?.dataset.m === 'ok') { m.hidden = true; m.classList.remove('showdetail'); onDone(chosen); return; }
     const chip = ev.target.closest('.chip.x');
@@ -759,7 +777,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
       drawList(); drawRight();
     }
   };
-  drawList(); drawRight(); qi.focus();
+  drawFilters(); drawList(); drawRight(); qi.focus();
 }
 
 // Prerequisite line for picker details: readable text, what fails, what the DM must check
@@ -806,7 +824,8 @@ function onClick(ev) {
     openPicker({
       title: 'เลือก Species', selected: st.species.sheet ? [st.species.sheet] : [], items: db.campaign.species.map((s) => {
         const r = db.raceByKey.get(key(s.race, s.source));
-        return { id: s.sheet, label: s.sheet, sub: s.book, group: groupOf('species', loreOf('species', s)), f: { หนังสือ: s.book, Size: (r?.size || []).map((z) => ({ S: 'Small', M: 'Medium', L: 'Large' }[z] || z)), 'Creature Type': (r?.creatureTypes || ['humanoid']).map((t) => (typeof t === 'string' ? t[0].toUpperCase() + t.slice(1) : t)), Darkvision: r?.darkvision ? `${r.darkvision} ft.` : 'ไม่มี', 'บิน/ว่ายน้ำ': [r?.speed?.fly && 'บินได้', r?.speed?.swim && 'ว่ายน้ำ'].filter(Boolean), ตัวเลือก: s.options.length || s.chooseVersion ? 'มีตัวเลือกย่อย' : 'ไม่มี' } };
+        const tr = speciesTraits([r, ...R.speciesVersions(db, s)]);
+        return { id: s.sheet, label: s.sheet, sub: s.book, group: groupOf('species', loreOf('species', s)), f: { Size: (r?.size || []).map((z) => ({ S: 'Small', M: 'Medium', L: 'Large' }[z] || z)), 'Creature Type': (r?.creatureTypes || ['humanoid']).map((t) => (typeof t === 'string' ? t[0].toUpperCase() + t.slice(1) : t)), Trait: tr.Trait, Resistance: tr.Resistance, Immunity: tr.Immunity, ตัวเลือกย่อย: s.options.length || s.chooseVersion ? 'มี' : 'ไม่มี', หนังสือ: s.book } };
       }),
       detail: (it) => { const sp = R.campSpecies(db, it.id); const r = db.raceByKey.get(key(sp.race, sp.source)); return `<h3>${esc(sp.display)}</h3><p class="muted">ใช้ stat ของ ${esc(sp.version || sp.race)} ${book(sp.source)}</p>${loreCard('species', sp, renderEntries(r?.entries || []), 'Trait (กฎ)') || renderEntries(r?.entries || [])}`; },
       onDone: ([id]) => update((s) => { if (s.species.sheet !== id) R.clearPicks(s, 'species|'); s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }),
@@ -819,7 +838,7 @@ function onClick(ev) {
         const ab = R.bgAbilities(bg).map((a) => R.ABIL_SHORT[a]);
         // a background whose fixed feat needs another species (Changeling Traveler) cannot be picked
         const why = bg ? R.bgFeatProblem(db, st, d, bg) : '';
-        return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && st.background.sheet !== b.sheet, why, group: groupOf('background', loreOf('background', b)), f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), 'Origin Feat': b.feat || '', หนังสือ: b.book } };
+        return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && st.background.sheet !== b.sheet, why, group: groupOf('background', loreOf('background', b)), f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), Tool: backgroundTools(bg), Language: backgroundLangs(bg), 'Origin Feat': b.feat || '', หนังสือ: b.book, เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
       detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3>${it.why ? `<p class="warn">เลือกไม่ได้: ${esc(it.why)}</p>` : ''}<p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${loreCard('background', cb, renderEntries(bg?.entries || [])) || renderEntries(bg?.entries || [])}`; },
       onDone: ([id]) => update((s) => { if (s.background.sheet !== id) R.clearPicks(s, 'bg|'); s.background = { ...R.newCharacter().background, sheet: id }; }),
@@ -847,7 +866,7 @@ function onClick(ev) {
         const abil = (fd?.ability || []).flatMap((x) => (x.choose ? x.choose.from : Object.keys(x).filter((k) => R.ABIL.includes(k)))).map((a) => R.ABIL_SHORT[a]);
         return { id: it.id, label: it.label, labelHtml: `${esc(it.label)}${star(f.name)}`, sub: `${f.source ? db.campaign.sourceAbbr[f.source] || f.source : 'ไม่มีข้อมูล'}${abil.length ? ' · +1 ' + abil.join('/') : ''}${pre?.text ? ' · ' + esc(pre.text) : ''}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`,
           group: it.group, disabled: !!why, feat: f, fd, pre, why,
-          f: { 'เพิ่ม Ability': abil.length ? abil : ['ไม่เพิ่ม'], 'มี Spell': fd?.additionalSpells ? 'ใช่' : 'ไม่', หนังสือ: f.source ? db.campaign.sourceAbbr[f.source] || f.source : 'ไม่มีข้อมูล', เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
+          f: { 'ประเภท Feat': featCategory(fd), 'เพิ่ม Ability': abil.length ? abil : ['ไม่เพิ่ม'], เงื่อนไข: featPrereqs(fd), 'มี Spell': fd?.additionalSpells ? 'ใช่' : 'ไม่', หนังสือ: f.source ? db.campaign.sourceAbbr[f.source] || f.source : 'ไม่มีข้อมูล', เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
       detail: (it) => `<h3>${esc(it.label)}${star(it.feat.name)}</h3>${prereqHtml(it.pre, it.why)}${renderEntries(it.fd?.entries || []) || '<p class="muted">ไม่มีรายละเอียดในเว็บ ดูในหนังสือ</p>'}`,
       onDone: ([id]) => {
