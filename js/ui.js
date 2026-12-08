@@ -219,7 +219,8 @@ function sidebar(d) {
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
-  <div class="jsonbar">${btn('💾 ส่งออก .json', 'download')} <label class="filebtn">📂 นำเข้า .json<input type="file" accept=".json" data-action="upload" data-mode="${m === 'levelup' ? 'levelup' : 'create'}"></label></div>
+  <div class="jsonbar">${btn('💾 ส่งออก .json', 'download')} <label class="filebtn">📂 นำเข้า .json<input type="file" accept=".json" data-action="upload" data-mode="${m === 'levelup' ? 'levelup' : 'create'}"></label>
+    ${btn('📋 คัดลอกโค้ดสำหรับ Sheet', 'copySheetCode')} <button data-action="pasteJson" data-mode="${m === 'levelup' ? 'levelup' : 'create'}">📥 วาง JSON จาก Sheet</button></div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -603,6 +604,18 @@ function previewLines(ln, box) {
 // ---------- 5. equipment ----------
 // starting equipment, money and the Level 5 magic item (equip.js; also used by the tests)
 const computeEquipment = (d) => equipFor(db, st, d);
+function sheetPayloadNow() { const d = R.derive(db, st); return buildSheetPayload(db, st, d, computeEquipment(d)); }
+// "HC1:" + base64(gzip(JSON)): short enough for one Sheet cell (a cell holds 50,000 characters)
+async function sheetCode(obj) {
+  const gz = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  let bin = ''; new Uint8Array(gz).forEach((x) => { bin += String.fromCharCode(x); });
+  return 'HC1:' + btoa(bin);
+}
+async function readSheetCode(txt) {
+  if (!txt.startsWith('HC1:')) return JSON.parse(txt);
+  const bytes = Uint8Array.from(atob(txt.slice(4)), (c) => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -1068,9 +1081,24 @@ function onClick(ev) {
     try { Promise.resolve(navigator.clipboard.writeText($('#summary').value)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
   }
   if (a === 'download') {
-    const blob = new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' });
+    // the file holds what the Sheet needs too (menu Halcyon → นำเข้า in the Sheet), and opens back in the web
+    const blob = new Blob([JSON.stringify(sheetPayloadNow(), null, 1)], { type: 'application/json' });
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
     l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
+  }
+  if (a === 'copySheetCode') {
+    sheetCode(sheetPayloadNow()).then((code) => {
+      const done = () => { b.textContent = '✔ คัดลอกแล้ว: วางในแท็บ JSON ช่อง A2 ของ Sheet'; };
+      Promise.resolve(navigator.clipboard?.writeText(code)).then(done, () => { prompt('คัดลอกโค้ดนี้ (Ctrl+C):', code); });
+    });
+  }
+  if (a === 'pasteJson') {
+    const txt = prompt('วาง JSON จาก Sheet (เมนู Halcyon → ส่งออก) หรือโค้ดจากเว็บ:');
+    if (txt) readSheetCode(txt.trim()).then((o) => {
+      st = migrate(o.state && o.app ? o.state : o);
+      if (b.dataset.mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else st.mode = st.mode || 'create';
+      atHome = false; save(); render();
+    }).catch(() => alert('ข้อความไม่ใช่ JSON หรือโค้ดของ Halcyon Character Builder'));
   }
   if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
 }
