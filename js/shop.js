@@ -128,7 +128,7 @@ export function shopSummary(st, state) {
   const who = st.name || 'สมาชิก';
   const buy = log.some((e) => e.act === 'buy' && !e.service), sell = log.some((e) => e.act === 'sell'), svc = log.some((e) => e.service);
   const did = [buy && sell ? 'ซื้อขายของ' : buy ? 'ซื้อของ' : sell ? 'ขายของ' : '', svc ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join(' และ');
-  const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did}ตามรายการนี้`];
+  const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did} ตามรายการนี้`];
   for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}`);
   L.push(`ยอดเงินคงเหลือ: **${state.money.text}**`);
   L.push('_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_');
