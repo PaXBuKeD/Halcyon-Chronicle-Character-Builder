@@ -2,7 +2,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function renderTags(str) {
-  let s = esc(str);
+  let s = esc(statTags(String(str ?? '')));
   // {@tag text|source|display}
   for (let i = 0; i < 4 && s.includes('{@'); i++) {
     s = s.replace(/\{@(\w+)\s([^{}]*?)\}/g, (_, tag, body) => {
@@ -63,8 +63,20 @@ export { esc };
 // Plain-text version for Google Sheet notes: {@tag Name|SRC} -> [Name](https://5e.tools/page.html#name_src)
 const PAGES = { spell: 'spells', creature: 'bestiary', item: 'items', variantrule: 'variantrules', action: 'actions', condition: 'conditionsdiseases', status: 'conditionsdiseases', disease: 'conditionsdiseases', sense: 'senses', skill: 'skills', feat: 'feats', class: 'classes', race: 'races', background: 'backgrounds', optfeature: 'optionalfeatures', hazard: 'trapshazards', deity: 'deities', language: 'languages', table: 'tables' };
 const DEF_SRC = { creature: 'xmm', item: 'xphb', spell: 'xphb', variantrule: 'xphb', action: 'xphb', condition: 'xphb', status: 'xphb', sense: 'xphb', skill: 'xphb', feat: 'xphb' };
+const ATKR = { m: 'Melee Attack Roll:', r: 'Ranged Attack Roll:', 'm,r': 'Melee or Ranged Attack Roll:', 'r,m': 'Melee or Ranged Attack Roll:' };
+const ABILN = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+// stat block tags (creatures): {@h}, {@atkr m}, {@hit 4}, {@actSave dex}, {@recharge 5} ...
+function statTags(s) {
+  return s.replace(/\{@h\}/g, 'Hit: ').replace(/\{@m\}/g, 'Miss: ').replace(/\{@hom\}/g, 'Hit or Miss: ')
+    .replace(/\{@actSaveFail\}/g, 'Failure:').replace(/\{@actSaveSuccess\}/g, 'Success:').replace(/\{@actSaveSuccessOrFail\}/g, 'Failure or Success:')
+    .replace(/\{@actTrigger\}/g, 'Trigger:').replace(/\{@actResponse\}/g, 'Response:').replace(/\{@recharge\}/g, '(Recharge 6)')
+    .replace(/\{@recharge (\d)\}/g, (_, n) => `(Recharge ${n}–6)`)
+    .replace(/\{@atkr? ([^}]*)\}/g, (_, t) => ATKR[t.replace(/\s/g, '')] || 'Attack Roll:')
+    .replace(/\{@actSave (\w+)\}/g, (_, a) => `${ABILN[a] || a} Saving Throw:`)
+    .replace(/\{@hit (-?\d+)[^}]*\}/g, (_, n) => (+n >= 0 ? '+' : '') + n);
+}
 export function tagsToText(str, base = 'https://5e.tools/') {
-  let s = String(str ?? '');
+  let s = statTags(String(str ?? ''));
   for (let i = 0; i < 4 && s.includes('{@'); i++) {
     s = s.replace(/\{@(\w+)\s([^{}]*?)\}/g, (_, tag, body) => {
       const p = body.split('|');
@@ -83,7 +95,11 @@ export function entriesToText(entries) {
     if (e == null) return;
     if (typeof e === 'string') { out.push(tagsToText(e)); return; }
     if (Array.isArray(e)) { e.forEach(walk); return; }
-    if (e.type === 'list') { (e.items || []).forEach((it) => { if (typeof it === 'string') out.push('• ' + tagsToText(it)); else if (it.type === 'item') out.push(`• ${it.name ? tagsToText(it.name) + ' ' : ''}${tagsToText(it.entry || (it.entries || []).filter((x) => typeof x === 'string').join(' '))}`); else walk(it); }); return; }
+    if (e.type === 'list') {
+      const dot = e.style === 'list-hang-notitle' ? '' : '• ';
+      (e.items || []).forEach((it) => { if (typeof it === 'string') out.push(dot + tagsToText(it)); else if (it.type === 'item') out.push(`${dot}${it.name ? tagsToText(it.name) + ' ' : ''}${tagsToText(it.entry || (it.entries || []).filter((x) => typeof x === 'string').join(' '))}`); else walk(it); });
+      return;
+    }
     if (e.type === 'table') { if (e.caption) out.push(tagsToText(e.caption)); out.push((e.colLabels || []).map(tagsToText).join(' | ')); (e.rows || []).forEach((r) => out.push((r.row || r).map((c) => (typeof c === 'object' ? (c.roll ? (c.roll.exact ?? `${c.roll.min}-${c.roll.max}`) : '') : tagsToText(c))).join(' | '))); return; }
     if (e.entries) {
       const first = e.entries[0];

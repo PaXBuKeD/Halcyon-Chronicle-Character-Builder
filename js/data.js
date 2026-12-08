@@ -144,7 +144,7 @@ export async function loadAll(campaign, onProgress) {
   const jobs = [];
   const add = (url) => { jobs.push(url); };
   ['races.json', 'backgrounds.json', 'feats.json', 'optionalfeatures.json', 'items-base.json', 'items.json',
-    'generated/gendata-spell-source-lookup.json', 'spells/index.json'].forEach((f) => add(B + f));
+    'generated/gendata-spell-source-lookup.json', 'spells/index.json', 'bestiary/bestiary-xmm.json'].forEach((f) => add(B + f));
   CONFIG.classFiles.forEach((c) => add(`${B}class/class-${c}.json`));
   CONFIG.homebrewFiles.forEach((f) => add(CONFIG.homebrewBase + f));
   const partial = new Map((CONFIG.homebrewPartial || []).map((p) => [CONFIG.homebrewBase + p.file, p.keep]));
@@ -207,6 +207,8 @@ function buildDb(raw, spellLookup, campaign) {
   db.subraces = raw.subrace || [];
   db.items = [...(raw.baseitem || []), ...(raw.item || [])].map((i) => (i._copy ? resolveCopy(i, raw.item, (x) => key(x.name, x.source)) : i));
   db.itemByKey = byKey(db.items, (x) => key(x.name, x.source));
+  // Monster Manual (2025) Beasts: Druid Wild Shape forms
+  db.beasts = (raw.monster || []).filter((m) => m.source === 'XMM' && (m.type === 'beast' || m.type?.type === 'beast') && !m.type?.swarmSize).sort((a, b) => a.name.localeCompare(b.name));
   db.itemsByName = new Map();
   for (const it of db.items) { const k = norm(it.name); if (!db.itemsByName.has(k)) db.itemsByName.set(k, []); db.itemsByName.get(k).push(it); }
 

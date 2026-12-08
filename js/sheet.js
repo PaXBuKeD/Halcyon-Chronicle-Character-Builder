@@ -4,6 +4,8 @@ import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
 import { findItem } from './equip.js';
+import { beastText } from './wildshape.js';
+import { shopState, itemNote } from './shop.js';
 import { magicItemOf, START5 } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
@@ -71,20 +73,19 @@ export function buildSheetPayload(db, st, d, equip) {
   }
   lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
   const others = d.optionals.flatMap((o) => o.chosen).filter((x) => !isFightingStyleOption(db, x));
+  // Druid Wild Shape known forms: one line each in OTHER OPTIONS AND FEATURES ("Wild Shape: Wolf", note = stat block)
+  if (d.wildShape) others.push(...d.wildShape.chosen.map((n) => `Wild Shape: ${n}`));
   others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
 
-  // languages (Common comes from the species row)
-  (st.languages || []).filter(Boolean).forEach((l, i) => { v[`R${46 + i}`] = l; });
-  // languages from class features, background, feats and subclasses: after the two base ones, R48..R56
-  // Druidic and Thieves' Cant: the sheet already lists them itself from the class (Class Info) and counts them,
-  // so writing them again would make the sheet say "TOO MANY LANGUAGES"
-  const extraLangs = uniq((d.extraLanguages || []).map((x) => x.name)).filter((n) => !SHEET_CLASS_LANGS.includes(n));
-  extraLangs.slice(0, 9).forEach((l, i) => { v[`R${48 + i}`] = l; });
+  // languages: Sheet v3 R45 is a plain "Common"; the web writes every other language from R46 down to R56
+  // (chosen ones first, then class features, background, feats and subclasses, Druidic and Thieves' Cant included)
+  const langs = uniq([...(st.languages || []).filter(Boolean), ...(d.extraLanguages || []).map((x) => x.name)]).filter((n) => n !== 'Common');
+  langs.slice(0, 11).forEach((l, i) => { v[`R${46 + i}`] = l; });
   // proficiencies: vehicles I51, tools I52, free text I53 (Weapon Mastery, subclass armor/weapon lines, languages past R56)
   if (d.vehicles?.length) v.I51 = uniq(d.vehicles.map((x) => x.name)).join(', ');
   if (d.tools?.length) v.I52 = uniq(d.tools.map((x) => x.name)).join(', ');
   const other = otherProfLines(db, d);
-  if (extraLangs.length > 9) other.push(`ภาษาเพิ่ม: ${extraLangs.slice(9).join(', ')}`);
+  if (langs.length > 11) other.push(`ภาษาเพิ่ม: ${langs.slice(11).join(', ')}`);
   if (other.length) v.I53 = other.join('; ');
 
   // spells: v2.1 blocks first, the rest of each level continues on the Additional tab (same columns, 79 rows higher)
@@ -100,13 +101,21 @@ export function buildSheetPayload(db, st, d, equip) {
   }
 
   // equipment
-  if (equip) {
+  const invNotes = {};
+  // level-up mode with the sheet's own gear: write back what the sheet had (equipped items, weapons), and the
+  // inventory and money after the shop. Otherwise: starting equipment + shop.
+  const sheetGear = st.mode === 'levelup' && st.sheetCells ? st.sheetCells : null;
+  const shop = equip ? shopState(db, st, equip) : null;
+  if (equip && sheetGear) {
+    for (const [a1, x] of Object.entries(sheetGear['v2.1'] || {})) if (/^(AC(4[5-9]|5[0-6])|R3[2-6])$/.test(a1)) v[a1] = x;
+    writeInventory(db, shop, inv, invNotes);
+  } else if (equip) {
     const armor = []; const weapons = []; const items = [];
     const mi = equip.magic;
     // Level 5 magic item: its own rows in Gear Info / Attack Info (added to the campaign sheet), listed first
     if (mi?.gear) armor.push(mi.gear);
     if (mi?.attack && (!mi.weapon || st.magicItem?.weapon)) weapons.push(mi.attack);
-    for (const it of equip.items) {
+    for (const it of shop.items) {
       if (it.magic) { items.push(it); continue; }
       if (db.campaign.gear.includes(it.name) && !(mi?.replaces === it.name)) armor.push(it.name); // Shield +1 replaces the plain Shield (AC once)
       if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
@@ -119,19 +128,11 @@ export function buildSheetPayload(db, st, d, equip) {
       if (mi.gear) notes.AC45 = text;
       if (mi.attack) notes.R32 = text;
     }
-    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; });
-    weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; });
-    // Inventory: qty I, name J, cost R (per item), weight U (per item, lb). Packs are unpacked into what they hold
-    // (as on the sheet's Unpack tab), so the sheet's weight and wealth totals come out right.
-    inventoryRows(db, items).slice(0, 74).forEach((r, i) => {
-      inv[`I${3 + i}`] = r.qty; inv[`J${3 + i}`] = r.name;
-      if (r.cost !== undefined) inv[`R${3 + i}`] = r.cost;
-      if (r.weight !== undefined) inv[`U${3 + i}`] = r.weight;
-    });
-    inv.D12 = equip.money.gp; inv.D6 = equip.money.sp; inv.D3 = equip.money.cp;
+    armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; if (!notes[`AC${45 + i}`]) { const t = itemNote(db, n); if (t) notes[`AC${45 + i}`] = t; } });
+    weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; if (!notes[`R${32 + i}`]) { const t = itemNote(db, n); if (t) notes[`R${32 + i}`] = t; } });
+    writeInventory(db, { ...shop, items }, inv, invNotes);
   }
   // Level 5 start: the sheet has no Downtime cell, so the 40 DT goes into a note on the GP cell
-  const invNotes = {};
   if (d.level >= 5 && st.start5) invNotes.D12 = dtNote();
 
   // personality and appearance
@@ -297,10 +298,10 @@ export function featureNotes(db, st, d) {
     if (!opt && sheetName.startsWith(o.name + ': ')) of = db.optionalfeatures.find((x) => x.name === sheetName.slice(o.name.length + 2) && (x.featureType || []).some((f) => (o.featureType || []).includes(f)));
     if (of) add(of.name, of.entries, opt?.type || o.name);
   }
+  for (const m of d.wildShape?.forms || []) if (m) out[('Wild Shape: ' + m.name).toLowerCase().replace(/[^a-z0-9]/g, '')] = beastText(m);
   return out;
 }
 
-export const SHEET_CLASS_LANGS = ['Druidic', "Thieves' Cant"];
 
 // ---------- inventory rows: unpack packs, add cost and weight ----------
 // Cost as the sheet's [?] tab asks: plain number = gp, otherwise "5 sp" / "1 cp". Weight: plain number of lb.
@@ -330,6 +331,26 @@ export function inventoryRows(db, items) {
     } else push(it.name, it.qty, data);
   }
   return rows;
+}
+
+// Inventory: qty I, name J, cost R (per item), weight U (per item, lb), a note with the item's details on J.
+// Packs are unpacked into what they hold (as on the sheet's Unpack tab), so the sheet's weight and wealth totals come out right.
+// Rows read from the sheet keep the cost and weight the sheet had.
+function writeInventory(db, shop, inv, invNotes) {
+  const put = (row, r) => {
+    inv[`I${row}`] = r.qty; inv[`J${row}`] = r.name;
+    if (r.cost !== undefined && r.cost !== '') inv[`R${row}`] = r.cost;
+    if (r.weight !== undefined && r.weight !== '') inv[`U${row}`] = r.weight;
+    const t = itemNote(db, r.name); if (t) invNotes[`J${row}`] = t;
+  };
+  // rows that came from the sheet stay on their row (sold out: emptied); new things go into the free rows
+  const used = new Set();
+  for (const x of shop.items.filter((i) => i.fromSheet)) { put(x.row, x); used.add(x.row); }
+  for (const x of shop.soldOut || []) { for (const c of ['I', 'J', 'R', 'U']) inv[`${c}${x.row}`] = ''; used.add(x.row); }
+  const free = []; for (let r = 3; r <= 76; r++) if (!used.has(r)) free.push(r);
+  const fresh = inventoryRows(db, shop.items.filter((i) => !i.fromSheet));
+  fresh.slice(0, free.length).forEach((r, i) => put(free[i], r));
+  inv.D12 = shop.money.gp; inv.D6 = shop.money.sp; inv.D3 = shop.money.cp;
 }
 
 // Sheet ID from a Google Sheets link (or the ID itself)

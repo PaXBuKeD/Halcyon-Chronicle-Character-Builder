@@ -2,6 +2,7 @@
 // summary and the sheet need. All numbers come from the loaded 5eTools data.
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
 import { LEVEL5_ITEMS } from './magicitems.js';
+import { wildShapeRules, formProblem } from './wildshape.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -474,6 +475,16 @@ export function derive(db, st) {
   deriveOptions(db, st, out);
   // spellcasting
   deriveSpells(db, st, out);
+  // Druid Wild Shape known forms (Monster Manual 2025 Beasts)
+  out.wildShape = wildShapeRules(db, out);
+  if (out.wildShape) {
+    const ws = out.wildShape;
+    ws.chosen = (st.wildShape || []).filter(Boolean);
+    ws.forms = ws.chosen.map((n) => (db.beasts || []).find((m) => m.name === n));
+    if (ws.chosen.length < ws.count) out.issues.push(`Wild Shape: ยังเลือก Beast form ไม่ครบ (${ws.chosen.length}/${ws.count})`);
+    if (ws.chosen.length > ws.count) out.issues.push(`Wild Shape: เลือก Beast form เกิน (${ws.chosen.length}/${ws.count})`);
+    ws.chosen.forEach((n, i) => { const p = formProblem(ws.forms[i], ws); if (p) out.issues.push(`Wild Shape: ${n} ใช้ไม่ได้ (${p})`); });
+  }
   validate(db, st, out);
   campaignChecks(db, st, out);
   return out;

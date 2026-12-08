@@ -5,11 +5,13 @@ import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
+import { beastText, crNum, crText, formProblem } from './wildshape.js';
+import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
 import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
-let db; let st; let tab = 'basics';
+let db; let st; let tab = 'basics'; let atHome = false;
 const $ = (s, el = document) => el.querySelector(s);
 
 export function start(database) {
@@ -39,7 +41,8 @@ function importFromHash() {
   const name = o.state.name || 'ตัวละคร';
   const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
   if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
-    st = migrate(o.state); st.sheet = o.sheet || null; save(); tab = 'levels';
+    atHome = false; st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length;
+    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; save(); tab = 'levelup';
   }
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
@@ -71,10 +74,66 @@ let lastD = null;
 function render() {
   const d = R.derive(db, st); lastD = d;
   $('#side').innerHTML = sidebar(d);
-  const tabs = [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
-  $('#tabs').innerHTML = tabs.map(([k, l], i) => `<button class="tab ${tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${i + 1}. ${l}</button>`).join('');
-  const P = { basics, species, background, levels, prepare, equipment, details: detailsPanel, export: exportPanel }[tab];
+  const m = modeOf();
+  if (!m) { $('#tabs').innerHTML = ''; $('#side').innerHTML = ''; $('#panel').innerHTML = landing(); return; }
+  const tabs = m === 'levelup'
+    ? [['levelup', 'อัปเลเวล'], ['prepare', 'เตรียม Spell'], ['shop', 'ร้านค้า'], ['export', 'อัปเดต Sheet']]
+    : [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
+  if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
+  $('#tabs').innerHTML = btn('⌂ หน้าแรก', 'home', '', 'tab home') + `<span class="modename">${m === 'levelup' ? 'อัปเลเวล / ซื้อของ' : 'สร้างตัวละครใหม่'}</span>`
+    + tabs.map(([k, l], i) => `<button class="tab ${tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${i + 1}. ${l}</button>`).join('');
+  const P = { basics, species, background, levels, prepare, equipment, shop: shopPanel, details: detailsPanel, export: exportPanel, levelup: levelupPanel }[tab];
   $('#panel').innerHTML = P(d);
+}
+
+// ---------- modes: create a new character / level up one that already has a sheet ----------
+// st.mode: 'create' | 'levelup'. Older saves with content count as 'create'. st.lockedLevels: levels already on the sheet.
+function modeOf() {
+  if (atHome) return '';
+  if (st.mode) return st.mode;
+  return st.levels?.length || st.name ? 'create' : '';
+}
+function landing() {
+  const has = st.levels?.length || st.name;
+  const cur = has ? `${esc(st.name || 'ไม่มีชื่อ')} · Level ${st.levels.length}` : '';
+  return `<section class="landing"><h2>จะทำอะไร</h2><div class="choices">
+    <div class="choice"><h3>🆕 สร้างตัวละครใหม่</h3>
+      <p>ทำทีละขั้น: Ability → Species → Background → Class → อุปกรณ์และร้านค้า → ตัวตน → สร้าง Sheet</p>
+      <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
+      ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
+      ${has && st.mode !== 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
+    </div>
+    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
+      <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
+      <ol class="muted"><li>เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → <b>เปิดตัวละครนี้ในเว็บ</b> (เว็บจะเปิดตัวละครให้เอง)</li>
+      <li>หรือเปิดไฟล์ .json ที่ดาวน์โหลดเก็บไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li></ol>
+      ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
+    </div></div></section>`;
+}
+// Druid: Wild Shape known forms (shown under the level cards in both modes)
+function wildShapeCard(d) {
+  const ws = d.wildShape; if (!ws) return '';
+  const list = ws.chosen.map((n, i) => { const p = formProblem(ws.forms[i], ws); return `<span class="chip">${esc(n)}${p ? ` <span class="warn">(${esc(p)})</span>` : ''}</span>`; }).join(' ');
+  return `<div class="card"><div class="cardhead"><b>Wild Shape: Beast form ที่รู้</b> <span class="muted">Druid ${ws.druidLevel} · ${ws.chosen.length}/${ws.count} form · CR สูงสุด ${crText(ws.maxCR)}${ws.moon ? ' (Circle of the Moon)' : ''} · ${ws.fly ? 'บินได้' : 'ห้ามมี Fly Speed'}</span></div>
+    <p class="muted">เลือกจาก Beast ใน Monster Manual (2025) ไม่นับ Swarm เปลี่ยนได้ 1 form ทุกครั้งที่จบ Long Rest (มาแก้ที่นี่แล้วอัปเดต Sheet)</p>
+    <div>${list || '<span class="warn">ยังไม่ได้เลือก</span>'}</div>${btn('เลือก Beast form', 'pickWildShape')}</div>`;
+}
+function levelupPanel(d) {
+  const lock = Math.min(st.lockedLevels ?? st.levels.length, st.levels.length);
+  if (!st.levels.length) return `<section><h2>อัปเลเวล</h2><p class="warn">ยังไม่มีตัวละคร เปิดจาก Sheet (แท็บ Builder) หรือเปิดไฟล์ .json จากหน้าแรก</p></section>`;
+  const old = d.levelRows.filter((r) => r.index < lock);
+  let h = `<section><h2>อัปเลเวล ${esc(st.name || '')}</h2>
+    <p class="muted">Level ที่อยู่ใน Sheet แล้ว (1–${lock}) แก้ไม่ได้ในหน้านี้ เพิ่ม Level ใหม่ทีละขั้น เลือกตัวเลือกให้ครบ แล้วไปที่แท็บ "อัปเดต Sheet"</p>`;
+  h += details(`Level ที่มีแล้ว (${lock})`, `<ul>${old.map((r) => `<li>Level ${r.charLevel}: ${esc(r.clsName)} ${r.classLevel}${r.lv.subclass ? ` (${esc(r.lv.subclass)})` : ''}</li>`).join('')}</ul>`);
+  st.levels.forEach((lv, i) => {
+    if (i < lock) return;
+    const row = d.levelRows.find((r) => r.index === i);
+    if (row) h += levelCard(d, row);
+    else h += `<div class="card"><div class="cardhead"><b>Level ${i + 1}</b> ${sel(`levels.${i}.cls`, db.campaign.classes.map((c) => c.name), lv.cls, '— เลือก Class —')} <span class="warn">เลือก Class ที่จะได้ Level นี้</span></div></div>`;
+  });
+  if (st.levels.length < CONFIG.maxLevel) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
+  if (st.levels.length > lock) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
+  return h + wildShapeCard(d) + '</section>';
 }
 
 function sidebar(d) {
@@ -315,15 +374,16 @@ function profUI(d, filter) {
 
 // ---------- 4. levels ----------
 function levels(d) {
-  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น สูงสุด Level ${CONFIG.maxLevel} (อัปเลเวลตัวที่มี Sheet แล้ว: เพิ่ม Level ที่นี่ แล้วไปกด "อัปเดต Sheet เดิม" ในหน้าส่งออก)</p>`;
+  const max = CONFIG.createMaxLevel || 5;
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max} (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)</p>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
     else h += `<div class="card"><div class="cardhead"><b>Level ${i + 1}</b> ${sel(`levels.${i}.cls`, db.campaign.classes.map((c) => c.name), lv.cls, '— เลือก Class —')} <span class="warn">เลือก Class ที่จะได้ Level นี้</span></div></div>`;
   });
-  if (st.levels.length < CONFIG.maxLevel) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
+  if (st.levels.length < max) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
   if (st.levels.length) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
-  return h + '</section>';
+  return h + wildShapeCard(d) + '</section>';
 }
 
 function levelCard(d, row) {
@@ -499,7 +559,7 @@ function equipment(d) {
     ${e.nonCore.length ? `<p class="warn">ชุดของ Background มีของจากหนังสือเล่มอื่น (${e.nonCore.map((l) => esc(l.name)).join(', ')}) ตามกฎ C05 อาจต้องรับ 50 GP แทน ให้ DM ตรวจ</p>` : ''}
     ${e.notes.length ? `<p class="warn">${e.notes.map(esc).join('<br>')}</p>` : ''}
     <h4>รวม</h4><ul>${e.items.map((i) => `<li>${i.qty > 1 ? i.qty + ' × ' : ''}${esc(i.name)}</li>`).join('')}</ul><p><b>เงิน: ${e.money.text}</b></p>
-    <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ตัวสร้างไม่ได้ใส่ให้</p>${magicUI}</section>`;
+    <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ซื้อได้ที่แท็บร้านค้า</p>${magicUI}</section>`;
 }
 
 // ---------- 6. export ----------
@@ -509,6 +569,7 @@ function exportPanel(d) {
   return `<section><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
     ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
+    ${shopState(db, st, e).short ? '<p class="warn">ร้านค้า: เงินไม่พอกับของที่ซื้อ แก้ที่แท็บร้านค้าก่อน (Sheet จะลงเงินเป็น 0)</p>' : ''}
     ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
     ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
     <h3>สรุปสำหรับแนบ Ticket</h3>
@@ -534,6 +595,37 @@ function sheetForms(payload) {
   h += `<h3>สร้าง Sheet ใหม่</h3><p>กดปุ่มแล้วจะเปิดแท็บใหม่ สร้าง Sheet ของแคมเปญใน Google Drive ของคุณพร้อมกรอกข้อมูลทั้งหมด ครั้งแรก Google จะขออนุญาต (ขึ้นว่าแอปยังไม่ผ่านการตรวจ ให้กด Advanced → Go to … → Allow)</p>`;
   h += form({}, '📄 สร้าง Sheet ใหม่ใน Google Drive ของฉัน', id ? '' : 'primary');
   h += '<p class="muted">Spell และ Feature ใน Sheet จะมีหมายเหตุ (Note) รายละเอียดติดไปด้วย เอาเมาส์ชี้ที่ชื่อเพื่ออ่าน / ข้อมูลตัวละครเก็บในแท็บซ่อนของ Sheet ด้วย เปิดกลับมาแก้ในเว็บได้จากแท็บ Builder</p>';
+  return h;
+}
+
+// ---------- shop (R04) ----------
+function shopPanel(d) {
+  const e = computeEquipment(d);
+  const S = shopState(db, st, e);
+  const log = st.shop?.log || [];
+  const from = S.base.fromSheet ? 'ของและเงินใน Sheet ตอนเปิดในเว็บ' : st.mode === 'levelup' ? '<span class="warn">อุปกรณ์เริ่มต้นจากเว็บ (เปิดจากไฟล์ ไม่ได้อ่านของใน Sheet: ถ้าใน Sheet มีของเปลี่ยนไปแล้ว ให้เปิดจากแท็บ Builder ใน Sheet แทน)</span>' : 'อุปกรณ์และเงินเริ่มต้น';
+  let h = `<section><h2>ร้านค้า</h2>
+    <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจาก${from} (${priceText(S.base.cp)})</span></p>
+    <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
+    ${S.short ? '<p class="warn">เงินไม่พอ: เอาของออกจากรายการ หรือขายของก่อน</p>' : ''}
+    ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}</section>`;
+  // what was bought / sold this time
+  h += `<section><h3>รายการซื้อขายรอบนี้</h3>${log.length ? `<table class="tbl"><tr><th></th><th>ของ</th><th>จำนวน</th><th>ราคา</th><th></th></tr>${log.map((x, i) => `<tr><td>${x.act === 'buy' ? 'ซื้อ' : 'ขาย'}</td><td>${esc(x.name)}${x.sub ? ` <span class="muted">${esc(x.sub)}</span>` : ''}</td>
+      <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
+  // selling
+  const owned = S.items.filter((x) => !x.magic).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src) })).filter((x) => x.half);
+  h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
+    <p class="muted">ของที่ไม่มีราคาในหนังสือ ของที่ Pack แตกเป็นชิ้น และ Magic Item ไม่อยู่ในรายการนี้</p></section>`;
+  // summary for the thread
+  const text = shopSummary(st, S);
+  if (text) {
+    h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
+    if (CONFIG.webAppUrl && CONFIG.discordPost) {
+      h += `<label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(st.shop?.thread || '')}" placeholder="https://discord.com/channels/..."></label>`;
+      if (/discord(app)?\.com\/channels\/\d+\/\d+/.test(st.shop?.thread || '')) h += `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(st.shop.thread)}"><input type="hidden" name="name" value="${esc(st.name || '')}"><input type="hidden" name="text" value="${esc(text)}"><button type="submit">📨 โพสต์สรุปลง thread</button></form><p class="muted">โพสต์ในนามบอทของแคมเปญ ยังต้องอัปเดต Sheet เองด้วยปุ่มในแท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'}</p>`;
+    }
+    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนกด${st.mode === 'levelup' ? ' "อัปเดต Sheet เดิม"' : 'สร้าง Sheet'}</p></section>`;
+  }
   return h;
 }
 
@@ -813,6 +905,54 @@ function onClick(ev) {
       if (v >= 8 && v <= 15 && cost <= 27) s.base[ab] = v;
     });
   }
+  if (a === 'home') { if (!st.mode && modeOf()) st.mode = modeOf(); atHome = true; save(); render(); return; }
+  if (a === 'startCreate') {
+    if ((st.levels.length || st.name) && !confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างในเบราว์เซอร์นี้จะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) return;
+    st = R.newCharacter(); st.mode = 'create'; atHome = false; save(); tab = 'basics'; render(); return;
+  }
+  if (a === 'continueCreate') { atHome = false; tab = 'basics'; update((s) => { s.mode = 'create'; }); return; }
+  if (a === 'continueLevelup') { atHome = false; tab = 'levelup'; update((s) => { s.mode = 'levelup'; }); return; }
+  if (a === 'pickWildShape') {
+    const ws = lastD.wildShape; if (!ws) return;
+    const SZ = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' };
+    openPicker({
+      title: `Wild Shape: Beast form (${ws.count} form, CR สูงสุด ${crText(ws.maxCR)})`, multi: true, max: ws.count, selected: ws.chosen,
+      items: (db.beasts || []).filter((m) => !formProblem(m, ws)).map((m) => ({
+        id: m.name, label: m.name, sub: `CR ${crText(crNum(m.cr))} · ${(m.size || []).map((x) => SZ[x]).join('/')}${m.speed?.fly ? ' · บิน' : ''}${m.speed?.swim ? ' · ว่ายน้ำ' : ''}${m.speed?.climb ? ' · ปีน' : ''}`,
+        m, f: { CR: crText(crNum(m.cr)), Size: (m.size || []).map((x) => SZ[x]), การเคลื่อนที่: Object.keys(m.speed || {}).filter((k) => k !== 'canHover') },
+      })),
+      detail: (it) => `<h3>${esc(it.label)}</h3><pre class="stat">${esc(beastText(it.m))}</pre>`,
+      onDone: (ids) => update((s) => { s.wildShape = ids; }),
+    });
+    return;
+  }
+  if (a === 'shopBuy') {
+    const S = shopState(db, st, computeEquipment(lastD));
+    openPicker({
+      title: `ซื้อของ (เงิน ${S.money.text})`, multi: true, max: 50, selected: [],
+      items: catalog(db).map((x) => ({ id: x.id, label: x.name, group: x.cat, sub: `${priceText(x.cp)}${x.sub ? ' · ' + esc(x.sub) : ''}`, x, f: x.spell ? { 'Spell Level': x.spell.level ? String(x.spell.level) : 'Cantrip' } : {} })),
+      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>${priceText(it.x.cp)}</b>${it.x.sub ? ` · ${esc(it.x.sub)}` : ''}</p><pre class="stat">${esc(it.x.service ? 'Spellcasting Service: วัด ศาลเจ้า คลินิก หรือจอมเวทรับจ้างร่ายให้ ต้องไปถึงเมืองนั้นเอง (R04)' : itemNote(db, it.x.name, it.x.src) || '')}</pre>`,
+      onDone: (ids) => update((s) => {
+        s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || [];
+        for (const id of ids) {
+          const x = catalogEntry(db, id); if (!x) continue;
+          const same = s.shop.log.find((l) => l.act === 'buy' && l.id === id);
+          if (same && !x.service) same.qty += 1;
+          else s.shop.log.push({ act: 'buy', id, name: x.name, src: x.src, cp: x.cp, qty: 1, service: !!x.service, sub: x.cat });
+        }
+      }),
+    });
+    return;
+  }
+  if (a === 'shopQty') update((s) => { const x = s.shop.log[+b.dataset.i]; x.qty = Math.max(1, x.qty + +b.dataset.d); });
+  if (a === 'shopDel') update((s) => { s.shop.log.splice(+b.dataset.i, 1); });
+  if (a === 'shopSell') update((s) => {
+    s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || [];
+    const n = b.dataset.n; const src = b.dataset.src || undefined; const half = sellPrice(db, n, src);
+    const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
+    if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
+  });
+  if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'copySummary') {
@@ -824,14 +964,21 @@ function onClick(ev) {
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
     l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
   }
-  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); save(); tab = 'basics'; render(); } }
+  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
 }
 
 function onChange(ev) {
   const t = ev.target;
   if (t.dataset.action === 'upload') {
     const f = t.files[0]; if (!f) return;
-    f.text().then((txt) => { try { const o = JSON.parse(txt); st = migrate(o); save(); render(); } catch { alert('ไฟล์ไม่ถูกต้อง'); } });
+    const lvUp = t.dataset.mode === 'levelup';
+    f.text().then((txt) => {
+      try {
+        const o = JSON.parse(txt); st = migrate(o.state && o.app ? o.state : o);
+        if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.shop = { log: [], thread: st.shop?.thread || '' }; tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+        atHome = false; save(); render();
+      } catch { alert('ไฟล์ไม่ถูกต้อง'); }
+    });
     return;
   }
   if (t.dataset.special === 'bgasi') {
@@ -851,7 +998,7 @@ function onChange(ev) {
     update((s) => { let cur = getPath(s, path) || []; if (t.checked) { if (cur.length < max) cur = [...cur, t.value]; } else cur = cur.filter((x) => x !== t.value); setPath(s, path, cur); });
     return;
   }
-  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$|^sheet\.url$/.test(t.dataset.path)) render(); return; }
+  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$|^sheet\.url$|^shop\.thread$/.test(t.dataset.path)) render(); return; }
   if (t.dataset.path) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
