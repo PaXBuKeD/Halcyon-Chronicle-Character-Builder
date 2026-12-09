@@ -5,7 +5,7 @@ import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
 import { findItem } from './equip.js';
 import { beastText } from './wildshape.js';
-import { shopState, itemNote } from './shop.js';
+import { shopState, itemNote, priceText } from './shop.js';
 import { choicesAt, lineOf } from './featurechoices.js';
 import { magicItemOf, START5 } from './magicitems.js';
 
@@ -247,7 +247,8 @@ function saveSuffix(db, f) {
 }
 
 // Short text summary for the Discord ticket
-export function summaryText(db, st, d) {
+// e: the starting equipment (computeEquipment); with it the summary lists starting gear, money and the shop round
+export function summaryText(db, st, d, e) {
   const sp = campSpecies(db, st.species.sheet);
   const L = [];
   L.push(`**${st.name || '(ยังไม่ตั้งชื่อ)'}** — ${classString(db, st, d)} (Level ${d.level})`);
@@ -267,9 +268,27 @@ export function summaryText(db, st, d) {
   for (const p of d.subclassProfs || []) L.push(`${p.sub} (${p.cls}) ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
   for (const p of d.multiclassProfs || []) L.push(`Multiclass ${p.cls} ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
   for (const t of overflowText(spellLayout(db, d).overflow)) L.push(t);
+  if (e) L.push(...gearSummary(st, e, shopState(db, st, e), d.level >= 5 && st.start5));
   if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);
   if (d.warnings?.length) L.push(`DM ตรวจ: ${d.warnings.join(' / ')}`);
   return L.join('\n');
+}
+
+// starting gear and money, then what was bought and sold, then the money and gear left (for the DM checking the Ticket)
+function gearSummary(st, e, S, lv5) {
+  const L = [];
+  const list = (items) => items.map((i) => `${i.qty > 1 ? i.qty + ' × ' : ''}${i.name}`).join(', ');
+  const picks = [st.equipment?.classOpt ? `Class ชุด ${st.equipment.classOpt}` : '', st.background?.equip ? `Background ชุด ${st.background.equip}` : ''].filter(Boolean).join(', ');
+  L.push(`อุปกรณ์เริ่มต้น${picks ? ` (${picks})` : ''}: ${list(e.items) || '-'}`);
+  L.push(`เงินเริ่มต้น: ${priceText(e.cp)}${lv5 ? ` (รวม ${START5.gp} GP จากการเริ่มที่ Level 5)` : ''}`);
+  const log = st.shop?.log || [];
+  if (log.length) {
+    L.push('ซื้อขาย:');
+    for (const x of log) L.push(`• ${x.service ? 'จ้าง' : x.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${x.name}${x.qty > 1 ? ` ×${x.qty}` : ''} · ${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}`);
+    L.push(`ของหลังซื้อขาย: ${list(S.items) || '-'}`);
+  }
+  L.push(`เงินคงเหลือ: ${S.short ? 'ติดลบ ' + priceText(-S.cp) + ' (ซื้อเกินเงินที่มี)' : S.money.text}`);
+  return L;
 }
 
 const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
