@@ -14,6 +14,7 @@ import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrer
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { readPlayerCells } from './sheetread.js';
 import { buildV4Payload } from './sheetv4.js';
+import { build21Payload } from './sheet21.js';
 import { summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
@@ -657,7 +658,9 @@ function wornAc(d) {
   if (shield) { best = { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` }; }
   return best;
 }
-function sheetPayloadNow() { const d = R.derive(db, st); const p = buildV4Payload(db, st, d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
+const use21 = () => CONFIG.sheetWrite === false && CONFIG.sheetMode === '2.1' && st.mode !== 'levelup';
+const payloadFor = (d, e) => (use21() ? build21Payload : buildV4Payload)(db, st, d, e);
+function sheetPayloadNow() { const d = R.derive(db, st); const p = payloadFor(d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -690,13 +693,14 @@ function equipment(d) {
 // ---------- 6. export ----------
 function exportPanel(d) {
   const e = computeEquipment(d);
-  const payload = buildV4Payload(db, st, d, e);
+  const payload = payloadFor(d, e);
   const up = st.mode === 'levelup';
   return `<section class="export"><h2>${up ? 'อัปเดต Sheet ของตัวละคร' : 'ส่งออกไป Google Sheet ของแคมเปญ'}</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
     ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
     ${shopState(db, st, e).short ? '<p class="warn">ร้านค้า: เงินไม่พอกับของที่ซื้อ แก้ที่แท็บร้านค้าก่อน (Sheet จะลงเงินเป็น 0)</p>' : ''}
     ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
+    ${payload.issues21?.length ? `<p class="warn">${payload.issues21.map(esc).join('<br>')}</p>` : ''}
     ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
     ${up ? '' : `<h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e))}</textarea>
@@ -742,6 +746,16 @@ function sheetForms(payload) {
     h += '</div>';
   }
   // writing sheets is switched off while the sheet is rebuilt (CONFIG.sheetWrite: false): summary + file only
+  if (use21()) {
+    h += `<div class="card"><h3>📄 ลงตัวละครใน Google Sheet</h3>
+      <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
+      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
+      <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
+      <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
+      <li>ส่งลิงก์ Sheet พร้อมสรุป Ticket ด้านล่างให้ DM</li></ol>
+      <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></div>`;
+    return h;
+  }
   if (CONFIG.sheetWrite === false) {
     h += `<div class="card note"><h3>📄 การลง Google Sheet ปิดชั่วคราว</h3>
       <p>ระหว่างนี้เว็บใช้สร้างตัวละครและสรุป Ticket อย่างเดียว ยังไม่สร้างหรืออัปเดต Sheet ให้ (กำลังปรับ Sheet ใหม่ให้เสถียร)</p>

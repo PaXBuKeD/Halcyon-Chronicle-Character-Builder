@@ -34,7 +34,10 @@ export const CONFIG = {
   // Campaign pages
   // false: the web does not create or update Google Sheets (summary + .json file only), while the sheet is rebuilt
   sheetWrite: false,
+  // '2.1': character creation goes onto a copy of the campaign GSheet 2.1 (player copies it, imports the .json by its menu)
+  sheetMode: '', // set to '2.1' once the template has its Halcyon menu (apps-script/Halcyon21.gs)
   links: {
+    sheet21Copy: 'https://docs.google.com/spreadsheets/d/1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s/copy',
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
     r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',
     r04: 'https://app.notion.com/p/429924cae7f881eca351c33bd3dc83ef',
