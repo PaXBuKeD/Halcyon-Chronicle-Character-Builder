@@ -162,14 +162,14 @@ function landing() {
       <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
       ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
       ${has && st.mode !== 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
-      <p class="muted">มีไฟล์สำรองตัวละครที่ทำค้างไว้ (.json): <label class="filebtn">📂 เปิดไฟล์สำรองมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
+      <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
     </div>
     <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
-      <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้:</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
-      <li><b>ครั้งก่อนกรอกเองผ่านเมนูใน Sheet:</b> ใน Sheet กดเมนู <b>Halcyon → ส่งออกตัวละคร</b> คัดลอกช่อง <b>A5</b> ของแท็บ JSON แล้วกด <button data-action="pasteJson" data-mode="levelup">📥 วางโค้ดตัวละครจาก Sheet</button></li>
-      <li><b>มีไฟล์สำรอง (.json) ในเครื่อง:</b> <label class="filebtn">📂 เปิดไฟล์สำรอง<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li></ol>
+      <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
+      <li><b>ครั้งก่อนนำเข้าไฟล์ผ่านเมนูใน Sheet (วิธี B):</b> ใน Sheet กดเมนู <b>Halcyon → ส่งออกไฟล์ตัวละคร (.json)</b> แล้วเปิดไฟล์นั้นที่นี่ <label class="filebtn">📂 เปิดไฟล์ตัวละคร (.json)<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label>
+        <span class="muted">(ไฟล์ .json ที่เคยดาวน์โหลดจากเว็บก็เปิดได้ แต่ถ้าใน Sheet แก้ของหรือเงินไปแล้ว ให้ใช้ไฟล์ที่ส่งออกจาก Sheet)</span></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
     </div></div></section>`;
 }
@@ -222,7 +222,7 @@ function sidebar(d) {
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
-  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ไฟล์สำรอง (.json)', 'download')}</div>
+  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -634,17 +634,6 @@ function wornAc(d) {
   return best;
 }
 function sheetPayloadNow() { const d = R.derive(db, st); return buildSheetPayload(db, st, d, computeEquipment(d)); }
-// "HC1:" + base64(gzip(JSON)): short enough for one Sheet cell (a cell holds 50,000 characters)
-async function sheetCode(obj) {
-  const gz = await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-  let bin = ''; new Uint8Array(gz).forEach((x) => { bin += String.fromCharCode(x); });
-  return 'HC1:' + btoa(bin);
-}
-async function readSheetCode(txt) {
-  if (!txt.startsWith('HC1:')) return JSON.parse(txt);
-  const bytes = Uint8Array.from(atob(txt.slice(4)), (c) => c.charCodeAt(0));
-  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-}
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -688,9 +677,9 @@ function exportPanel(d) {
     ${up ? '' : `<h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="8">${esc(summaryText(db, st, d))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
-    <h3>💾 ไฟล์สำรองในเครื่อง (ไม่บังคับ)</h3>
-    <p class="muted">ไฟล์ .json ใช้เปิดตัวละครกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) <b>ไม่ต้องใช้ไฟล์นี้กับ Sheet</b> ตัวละครที่ทำค้างก็เก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
-    ${btn('💾 ดาวน์โหลดไฟล์สำรอง (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์สำรอง<input type="file" accept=".json" data-action="upload"></label>
+    <h3>💾 ไฟล์ตัวละคร (.json)</h3>
+    <p class="muted">ไฟล์เดียวใช้ได้ทั้งสองที่: นำเข้า Sheet (วิธี B) และเปิดกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
+    ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
     ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}</section>`;
 }
 
@@ -734,13 +723,12 @@ function sheetForms(payload) {
   }
   h += '</div>';
   // ---- B: paste a code into the sheet's menu ----
-  h += `<div class="way"><h4>🅱 กรอกเองผ่านเมนูใน Sheet <span class="tag">ไม่ต้องให้สิทธิ์เว็บ</span></h4>
+  h += `<div class="way"><h4>🅱 นำเข้าไฟล์ผ่านเมนูใน Sheet <span class="tag">ไม่ต้องให้สิทธิ์เว็บ</span></h4>
     <p class="muted">สำหรับคนที่ไม่อยากให้เว็บเข้าถึง Google Drive สิทธิ์ที่ขอมีแค่ Sheet ไฟล์นั้นไฟล์เดียว</p>
     <ol class="howto">
       <li>${up ? 'เปิด Sheet ของตัวละคร' : `ทำสำเนา Sheet ต้นฉบับ: <a href="${esc(CONFIG.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet</a>`}</li>
-      <li>กดปุ่มนี้: ${btn('📋 คัดลอกโค้ดตัวละคร', 'copySheetCode')}</li>
-      <li>ใน Sheet ไปแท็บ <b>JSON</b> แล้ววางโค้ดลงช่อง <b>A2</b> <span class="muted">(ถ้ายังไม่มีแท็บ JSON กดเมนู Halcyon → นำเข้าตัวละคร หนึ่งครั้ง แท็บจะถูกสร้าง)</span></li>
-      <li>กดเมนู <b>Halcyon → นำเข้าตัวละคร</b> รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้)</span></li>
+      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
+      <li>ใน Sheet กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ที่เพิ่งดาวน์โหลด รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้ ถ้าไม่เห็นเมนู Halcyon ให้รีเฟรช Sheet)</span></li>
       ${up && discord && CONFIG.loreUrl ? `<li>ให้ Tally โพสต์: <form class="inline" method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form></li>` : ''}
     </ol></div></div>`;
   return h;
@@ -1142,20 +1130,6 @@ function onClick(ev) {
     const blob = new Blob([JSON.stringify(sheetPayloadNow(), null, 1)], { type: 'application/json' });
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
     l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
-  }
-  if (a === 'copySheetCode') {
-    sheetCode(sheetPayloadNow()).then((code) => {
-      const done = () => { b.textContent = '✔ คัดลอกแล้ว ไปวางในแท็บ JSON ช่อง A2 ของ Sheet'; };
-      Promise.resolve(navigator.clipboard?.writeText(code)).then(done, () => { prompt('คัดลอกโค้ดนี้ (Ctrl+C):', code); });
-    });
-  }
-  if (a === 'pasteJson') {
-    const txt = prompt('วางโค้ดตัวละคร (ใน Sheet กดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON):');
-    if (txt) readSheetCode(txt.trim()).then((o) => {
-      st = migrate(o.state && o.app ? o.state : o);
-      if (b.dataset.mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else st.mode = st.mode || 'create';
-      atHome = false; save(); render();
-    }).catch(() => alert('อ่านโค้ดนี้ไม่ได้: คัดลอกช่อง A5 ของแท็บ JSON ใน Sheet มาทั้งช่อง'));
   }
   if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
 }
