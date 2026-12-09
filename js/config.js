@@ -36,7 +36,7 @@ export const CONFIG = {
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
     r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',
     r04: 'https://app.notion.com/p/429924cae7f881eca351c33bd3dc83ef',
-    sheetCopy: 'https://docs.google.com/spreadsheets/d/1bQxGrSojKrIogTptXOGV4wsxuJPWPCAN4SbLbYxTGcQ/copy',
+    sheetCopy: 'https://docs.google.com/spreadsheets/d/1TT7zebiX7HauUKjtTwkrm0JIsYLD4C5-LOIxIWxMvKg/copy',
   },
   // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
   webAppUrl: 'https://script.google.com/macros/s/AKfycbz7YeAztfm6prTrewOHy0kOrEN0nXsIH7GIm_ASW64qW-umbd3Hj2Sbt3zpp3FsIMBStA/exec',

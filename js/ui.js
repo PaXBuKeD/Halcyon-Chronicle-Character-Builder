@@ -13,7 +13,8 @@ import { headerEmbed } from './header.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { readPlayerCells } from './sheetread.js';
-import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
+import { buildV4Payload } from './sheetv4.js';
+import { summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
@@ -656,7 +657,7 @@ function wornAc(d) {
   if (shield) { best = { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` }; }
   return best;
 }
-function sheetPayloadNow() { const d = R.derive(db, st); const p = buildSheetPayload(db, st, d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
+function sheetPayloadNow() { const d = R.derive(db, st); const p = buildV4Payload(db, st, d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -689,7 +690,7 @@ function equipment(d) {
 // ---------- 6. export ----------
 function exportPanel(d) {
   const e = computeEquipment(d);
-  const payload = buildSheetPayload(db, st, d, e);
+  const payload = buildV4Payload(db, st, d, e);
   const up = st.mode === 'levelup';
   return `<section class="export"><h2>${up ? 'อัปเดต Sheet ของตัวละคร' : 'ส่งออกไป Google Sheet ของแคมเปญ'}</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
