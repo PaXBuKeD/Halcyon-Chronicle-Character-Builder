@@ -32,6 +32,8 @@ export const CONFIG = {
   // Link used when a player clicks a name to read the full text
   readMoreBase: 'https://5e.tools/',
   // Campaign pages
+  // false: the web does not create or update Google Sheets (summary + .json file only), while the sheet is rebuilt
+  sheetWrite: false,
   links: {
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
     r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',

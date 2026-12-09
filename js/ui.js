@@ -741,6 +741,14 @@ function sheetForms(payload) {
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
     h += '</div>';
   }
+  // writing sheets is switched off while the sheet is rebuilt (CONFIG.sheetWrite: false): summary + file only
+  if (CONFIG.sheetWrite === false) {
+    h += `<div class="card note"><h3>📄 การลง Google Sheet ปิดชั่วคราว</h3>
+      <p>ระหว่างนี้เว็บใช้สร้างตัวละครและสรุป Ticket อย่างเดียว ยังไม่สร้างหรืออัปเดต Sheet ให้ (กำลังปรับ Sheet ใหม่ให้เสถียร)</p>
+      <ol class="howto">${up ? '<li>แก้ Sheet ของตัวละครเองตามที่เลือกในเว็บ แล้วแจ้ง DM</li>' : '<li>คัดลอกสรุป Ticket ด้านล่างส่งให้ DM</li>'}
+      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <span class="muted">เก็บไว้ ใช้เปิดในเว็บอีกครั้ง และใช้ลง Sheet แบบใหม่เมื่อเปิดให้ใช้</span></li></ol></div>`;
+    return h;
+  }
   if (fromOldSheet && up) h += `<div class="card note"><h3>📦 ย้ายจาก Sheet เก่า</h3><p>Sheet เก่ารับตัวละครจากเว็บตอนนี้ไม่ได้แล้ว ให้ลงตัวละครใน Sheet ใหม่ (ทำครั้งเดียว ครั้งหน้าอัปเลเวลตามปกติ)</p>
     <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a></li>
     <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
