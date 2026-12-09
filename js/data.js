@@ -194,9 +194,10 @@ function buildDb(raw, spellLookup, campaign) {
   for (const sc of db.subclasses) if (sc.shortName === 'Adventurers' && sc.source === 'GrimHollowPG24')
     for (const p of sc.optionalfeatureProgression || []) if (p.name === 'Adventurer Talent' && !p.progression['3']) p.progression = { 3: 1, 6: 2, 14: 3 };
   const cfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${x.level}|${norm(x.source)}`;
-  db.classFeature = byKey(raw.classFeature, cfKey);
+  db.classFeature = byKey((raw.classFeature || []).map((x) => resolveCopy(x, raw.classFeature, cfKey)), cfKey);
   const scfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${norm(x.subclassShortName)}|${norm(x.subclassSource)}|${x.level}|${norm(x.source)}`;
-  db.subclassFeature = byKey(raw.subclassFeature, scfKey);
+  // features moved to the 2024 class (Order of Scribes on the XPHB Wizard) copy the 2014 text (_copy)
+  db.subclassFeature = byKey((raw.subclassFeature || []).map((x) => resolveCopy(x, raw.subclassFeature, scfKey)), scfKey);
   db.optionalfeatures = (raw.optionalfeature || []);
   db.feats = (raw.feat || []).map((f) => resolveCopy(f, raw.feat, (x) => key(x.name, x.source)));
   db.featByKey = byKey(db.feats, (x) => key(x.name, x.source));
@@ -230,7 +231,7 @@ function buildDb(raw, spellLookup, campaign) {
     if (!e || typeof e !== 'object') return e;
     if ((e.type === 'refSubclassFeature' || e.type === 'refClassFeature') && depth < 4) {
       const f = e.type === 'refSubclassFeature' ? db.getSubclassFeature(e.subclassFeature) : db.getClassFeature(e.classFeature);
-      return f ? { type: 'entries', name: f.name, entries: expandRefs(f.entries, depth + 1) } : e;
+      return f ? { type: 'entries', name: f.name, entries: expandRefs(f.entries, depth + 1), _ref: true } : e;
     }
     if (Array.isArray(e.entries)) return { ...e, entries: expandRefs(e.entries, depth) };
     return e;

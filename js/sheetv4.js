@@ -21,6 +21,27 @@ export const V4 = {
 const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
 const lvlOf = (d, c) => d.classLevels?.[c] || 0;
 
+// names of the features a feature points to inside its text (refSubclassFeature / refClassFeature entries)
+// When the feature asks for a choice ("choose one of the following options": Divine Order, Blessed Strikes...), only the
+// picked option is listed (chosen: the character's picks, e.g. the order and the feature choices).
+function refNames(fd, chosen = []) {
+  const out = [];
+  const choice = /choose one|one of the following|of your choice|you choose/i.test(JSON.stringify((fd.entries || []).filter((e) => typeof e === 'string')));
+  const walk = (e) => {
+    if (Array.isArray(e)) return e.forEach(walk);
+    if (!e || typeof e !== 'object') return;
+    // data.js puts the pointed-to feature in place and marks it _ref
+    if (e._ref && e.name) out.push(e.name);
+    const ref = e.subclassFeature || e.classFeature;
+    if (/^ref(Sub)?[Cc]lassFeature$/.test(e.type || '') && ref) out.push(String(ref).split('|')[0]);
+    walk(e.entries); walk(e.items);
+  };
+  walk(fd.entries);
+  if (!choice) return out;
+  const pick = new Set(chosen.filter(Boolean).map(norm));
+  return out.filter((n) => pick.has(norm(n)));
+}
+
 // ---------- the feature list (C59:AN84): plain English names Avrae can match, grouped under headers ----------
 const SKIP_FEATURE = /^(Ability Score Improvement|Epic Boon|.* Subclass|Subclass Feature|Fighting Style|.* Options)$/i;
 const SKIP_TRAIT = /^(Age|Alignment|Size|Speed|Creature Type|Languages?|Ability Score Increase)$/i;
@@ -38,14 +59,20 @@ export function featureGroups(db, st, d) {
     const rows = d.levelRows.filter((r) => r.clsName === c);
     const sub = rows.find((r) => r.lv.subclass)?.lv.subclass;
     const g = { head: `${c.toUpperCase()} ${lvlOf(d, c)}${sub ? ' · ' + sub.toUpperCase() : ''}`, items: [] };
+    const chosen = st.levels.filter((l) => l.cls === c).flatMap((l) => [l.order, ...Object.values(l.fc || {}).flat()]);
     for (const row of rows) {
-      for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data && !SKIP_FEATURE.test(f.data.name)) push(g, f.data.name);
+      for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data) { if (!SKIP_FEATURE.test(f.data.name)) push(g, f.data.name); refNames(f.data, chosen).forEach((n) => push(g, n)); }
       const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
       // the subclass's own intro feature (named like the subclass) is left out: the header names the subclass
       const own = sc ? [sc.name, sc.shortName, sc._camp?.sheet, sc._camp?.name].filter(Boolean).map(norm) : [];
-      if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data && !SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, f.data.name);
+      // features a feature lists inside itself (the subclass's first feature holds Wizardly Quill, Awakened Spellbook...)
+      if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
+        if (!SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, f.data.name);
+        refNames(f.data, chosen).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n))).forEach((n) => push(g, n));
+      }
       // one-off choices of the feature (Land: Arid, Hunter's Prey: Colossus Slayer)
-      for (const def of choicesAt(row, sc)) for (const x of (row.lv.fc?.[def.id] || []).filter(Boolean)) push(g, lineOf(def, x));
+      // (an option already listed by its own name, e.g. Potent Spellcasting, is not repeated as "Elemental Fury: ...")
+      for (const def of choicesAt(row, sc)) for (const x of (row.lv.fc?.[def.id] || []).filter(Boolean)) if (!seen.has(norm(x))) push(g, lineOf(def, x));
     }
     groups.push(g);
   }
