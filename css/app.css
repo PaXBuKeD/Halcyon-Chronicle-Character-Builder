@@ -269,3 +269,5 @@ ol.howto{padding-left:20px}
 ol.howto li{margin:6px 0}
 form.inline{display:inline}
 .btnlink{display:inline-block;padding:4px 10px;border:1px solid currentColor;border-radius:6px;text-decoration:none}
+.oldsheet textarea{width:100%;margin:6px 0;font-size:12px}
+.card.note{border-left:4px solid var(--accent,#e08a3c)}

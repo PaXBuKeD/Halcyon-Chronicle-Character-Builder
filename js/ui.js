@@ -17,6 +17,9 @@ import { BOXES, wrapLines } from './wrap.js';
 
 const LS = 'halcyon-builder-character';
 let db; let st; let tab = 'basics'; let atHome = false;
+// opened from a code pasted out of an old-menu sheet: the export page shows how to move to a new sheet (kept for this tab only)
+let fromOldSheet = (() => { try { return sessionStorage.getItem('hcOldSheet') === '1'; } catch { return false; } })();
+function setOldSheet(v) { fromOldSheet = v; try { v ? sessionStorage.setItem('hcOldSheet', '1') : sessionStorage.removeItem('hcOldSheet'); } catch { /* storage off */ } }
 const $ = (s, el = document) => el.querySelector(s);
 
 export function start(database) {
@@ -46,7 +49,7 @@ function importFromHash() {
   const name = o.state.name || 'ตัวละคร';
   const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
   if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
-    atHome = false; st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
+    atHome = false; setOldSheet(false); st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
     st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup';
   }
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
@@ -169,7 +172,14 @@ function landing() {
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
       <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
       <li><b>ครั้งก่อนนำเข้าไฟล์ผ่านเมนูใน Sheet (วิธี B):</b> ใน Sheet กดเมนู <b>Halcyon → ส่งออกไฟล์ตัวละคร (.json)</b> แล้วเปิดไฟล์นั้นที่นี่ <label class="filebtn">📂 เปิดไฟล์ตัวละคร (.json)<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label>
-        <span class="muted">(ไฟล์ .json ที่เคยดาวน์โหลดจากเว็บก็เปิดได้ แต่ถ้าใน Sheet แก้ของหรือเงินไปแล้ว ให้ใช้ไฟล์ที่ส่งออกจาก Sheet)</span></li></ol>
+        <span class="muted">(ไฟล์ .json ที่เคยดาวน์โหลดจากเว็บก็เปิดได้ แต่ถ้าใน Sheet แก้ของหรือเงินไปแล้ว ให้ใช้ไฟล์ที่ส่งออกจาก Sheet)</span></li>
+      <li><b>Sheet รุ่นเก่า (เมนู Halcyon มีแค่ "นำเข้าตัวละคร / ส่งออกตัวละคร" ไม่มีคำว่าไฟล์):</b>
+        <details class="oldsheet"><summary>ย้ายตัวละครจาก Sheet เก่ามา Sheet ใหม่</summary>
+        <ol class="howto"><li>ใน Sheet เก่า กดเมนู <b>Halcyon → ส่งออกตัวละคร</b></li>
+        <li>ไปแท็บ <b>JSON</b> คลิกช่อง <b>A5</b> แล้วกด Ctrl+C</li>
+        <li>วางในกล่องนี้ แล้วกดปุ่มด้านล่าง<textarea id="oldcode" rows="3" placeholder="วางโค้ดจากช่อง A5 ที่นี่"></textarea>
+        <button class="primary" data-action="pasteOld">📥 เปิดตัวละครจากโค้ด</button></li></ol>
+        <p class="muted">อัปเลเวลได้ตามปกติ เว็บจะบอกวิธีลงตัวละครใน Sheet ใหม่ตอนขั้นอัปเดต Sheet</p></details></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
     </div></div></section>`;
 }
@@ -716,7 +726,13 @@ function sheetForms(payload) {
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
     h += '</div>';
   }
-  h += `<h3>เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)</h3><div class="ways">`;
+  if (fromOldSheet && up) h += `<div class="card note"><h3>📦 ย้ายจาก Sheet เก่า</h3><p>Sheet เก่ารับตัวละครจากเว็บตอนนี้ไม่ได้แล้ว ให้ลงตัวละครใน Sheet ใหม่ (ทำครั้งเดียว ครั้งหน้าอัปเลเวลตามปกติ)</p>
+    <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a></li>
+    <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
+    <li>ใน Sheet ใหม่ กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์</li>
+    <li>ตั้งแชร์ Sheet ใหม่เป็น Anyone with the link (Viewer) แล้วใน Discord พิมพ์ <code>!import ลิงก์Sheetใหม่</code> ให้ Avrae ใช้ Sheet ใหม่</li></ol>
+    <p class="muted">ของหรือเงินที่แก้ใน Sheet เก่าเองจะไม่ติดมากับโค้ด ตรวจที่แท็บร้านค้าก่อนดาวน์โหลด ถ้าใส่ลิงก์ thread ไว้ Tally จะเปลี่ยนลิงก์ Sheet บนการ์ดหัวโพสต์เป็น Sheet ใหม่ให้</p></div>`;
+  h += `<h3>${fromOldSheet && up ? 'หรือเลือกวิธีอื่น' : 'เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)'}</h3><div class="ways">`;
   // ---- A: the web writes the sheet ----
   h += `<div class="way"><h4>🅰 ให้เว็บกรอก Sheet ให้ <span class="tag">ง่ายสุด</span></h4>
     <p class="muted">กดปุ่มเดียวจบ ครั้งแรก Google จะขอสิทธิ์ ให้ติ๊ก <b>เลือกทั้งหมด</b> (ถ้าขึ้นว่าแอปยังไม่ผ่านการตรวจ กด Advanced → Go to … → Allow)</p>`;
@@ -1078,7 +1094,7 @@ function onClick(ev) {
     });
   }
   if (a === 'home') { if (!st.mode && modeOf()) st.mode = modeOf(); atHome = true; save(); render(); return; }
-  if (a === 'startCreate') {
+  if (a === 'startCreate') { setOldSheet(false);
     if ((st.levels.length || st.name) && !confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างในเบราว์เซอร์นี้จะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) return;
     st = R.newCharacter(); st.mode = 'create'; atHome = false; save(); tab = 'basics'; render(); return;
   }
@@ -1138,7 +1154,29 @@ function onClick(ev) {
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
     l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
   }
+  if (a === 'pasteOld') {
+    const txt = document.getElementById('oldcode')?.value || '';
+    if (!txt.trim()) { alert('วางโค้ดจากช่อง A5 ของ Sheet เก่าก่อน'); return; }
+    readCode(txt).then((o) => { setOldSheet(true); openCharacter(o, 'levelup'); })
+      .catch(() => alert('อ่านโค้ดนี้ไม่ได้: ใน Sheet เก่ากดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON มาทั้งช่อง'));
+    return;
+  }
   if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
+}
+
+// open a character from a .json file's text or a code from an old-menu sheet (HC1:… or JSON)
+async function readCode(txt) {
+  txt = String(txt || '').replace(/^﻿/, '').trim();
+  if (!txt.startsWith('HC1:')) return JSON.parse(txt);
+  const bytes = Uint8Array.from(atob(txt.slice(4).replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+function openCharacter(o, mode) {
+  st = migrate(o.state && o.app ? o.state : o);
+  if (!st || !Array.isArray(st.levels)) throw new Error('not a character');
+  if (mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
+  else if (mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+  atHome = false; save(); render();
 }
 
 function onChange(ev) {
@@ -1146,14 +1184,8 @@ function onChange(ev) {
   if (t.dataset.action === 'upload') {
     const f = t.files[0]; if (!f) return;
     const lvUp = t.dataset.mode === 'levelup';
-    f.text().then((txt) => {
-      try {
-        const o = JSON.parse(txt); st = migrate(o.state && o.app ? o.state : o);
-        if (t.dataset.mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
-        else if (lvUp) { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
-        atHome = false; save(); render();
-      } catch { alert('ไฟล์ไม่ถูกต้อง'); }
-    });
+    f.text().then(readCode).then((o) => { setOldSheet(false); openCharacter(o, lvUp ? 'levelup' : t.dataset.mode); })
+      .catch(() => alert('ไฟล์ไม่ถูกต้อง'));
     return;
   }
   if (t.dataset.special === 'bgasi') {
