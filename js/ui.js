@@ -702,6 +702,7 @@ function sheetForms(payload) {
   const { thread, postText, header, discord } = tallyInfo(payload);
   const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
+  const tplCopy = CONFIG.sheetCopy || '#', tplView = tplCopy.replace(/\/copy$/, '/edit');
   let h = '';
   // ---- Tally (thread post): fill in before the sheet step, it posts by itself after ----
   if (CONFIG.discordPost && up) {
@@ -732,7 +733,9 @@ function sheetForms(payload) {
   h += `<div class="way"><h4>🅱 นำเข้าไฟล์ผ่านเมนูใน Sheet <span class="tag">ไม่ต้องให้สิทธิ์เว็บ</span></h4>
     <p class="muted">สำหรับคนที่ไม่อยากให้เว็บเข้าถึง Google Drive สิทธิ์ที่ขอมีแค่ Sheet ไฟล์นั้นไฟล์เดียว</p>
     <ol class="howto">
-      <li>${up ? 'เปิด Sheet ของตัวละคร' : `ทำสำเนา Sheet ต้นฉบับ: <a href="${esc(CONFIG.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet</a>`}</li>
+      <li>${up ? `เปิด Sheet ของตัวละคร <span class="muted">(ถ้าไม่มีเมนู Halcyon เพราะทำสำเนามาจากไฟล์อื่นหรือ Sheet รุ่นเก่า: <a href="${esc(tplCopy)}" target="_blank">ทำสำเนา Sheet ต้นฉบับ</a> ใหม่ แล้วนำเข้าไฟล์ในสำเนานั้นแทน)</span>`
+        : `ทำสำเนา Sheet ต้นฉบับ: <a class="btnlink" href="${esc(tplCopy)}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a>`}
+        <div class="muted">Sheet ต้นฉบับ: <a href="${esc(tplView)}" target="_blank">${esc(tplView)}</a></div></li>
       <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
       <li>ใน Sheet กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ที่เพิ่งดาวน์โหลด รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้ ถ้าไม่เห็นเมนู Halcyon ให้รีเฟรช Sheet)</span></li>
     </ol></div></div>`;
