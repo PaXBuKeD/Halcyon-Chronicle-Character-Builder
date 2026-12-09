@@ -20,6 +20,17 @@ export const FEATURE_CHOICES = [
   { id: 'graftedPower', cls: 'Druid', sub: 'Symbiosis', level: 3, feature: 'Grafted Powers', options: ['Bear Back', 'Deer Head', 'Goat Hooves'] },
   { id: 'wrathEmotion', cls: 'Barbarian', sub: 'Wrathful Dead', level: 3, feature: 'Final Night Catharsis', line: 'Catharsis', options: ['Hate', 'Jealousy', 'Terror'] },
   { id: 'manifestBlow', cls: 'Monk', sub: 'Living Weapon', level: 6, feature: 'Manifest Blow', options: ['Forged Heart', 'Nightmare Shroud', "Traveler's Blade", 'Weretouched'] },
+  { id: 'swordsStyle', cls: 'Bard', sub: 'Swords', level: 3, feature: 'Fighting Style (College of Swords)', line: 'Fighting Style', options: ['Dueling', 'Two-Weapon Fighting'] },
+  { id: 'bloodTies', cls: 'Sorcerer', sub: 'Wretched', level: 3, feature: 'Blood Ties', options: ['Fey', 'Fiend', 'Undead'] },
+  { id: 'wretchedCurse', cls: 'Sorcerer', sub: 'Wretched', level: 3, feature: 'Wretched Curse', options: ['Hulking', 'Nocturnal', 'Plaguebearer'] },
+  // these two pick which of the subclass's spell lists the character gets (the subclass's additionalSpells option)
+  { id: 'divineAffinity', cls: 'Sorcerer', sub: 'Divine Soul', level: 3, feature: 'Divine Magic', line: 'Divine Affinity', options: ['Good', 'Evil', 'Law', 'Chaos', 'Neutrality'], spellOption: true },
+  { id: 'genieKind', cls: 'Warlock', sub: 'Genie', level: 3, feature: "Genie's Vessel", line: 'Genie Kind', options: ['Dao', 'Djinni', 'Efreeti', 'Marid'], spellOption: true },
+  // Kensei Weapons: two kinds at 3, one more at 6, 11 and 17 (no Heavy or Special weapons; Longbow allowed)
+  { id: 'kensei3', cls: 'Monk', sub: 'Kensei', level: 3, feature: 'Kensei Weapons', line: 'Kensei Weapon', count: 2, weapons: true },
+  { id: 'kensei6', cls: 'Monk', sub: 'Kensei', level: 6, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
+  { id: 'kensei11', cls: 'Monk', sub: 'Kensei', level: 11, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
+  { id: 'kensei17', cls: 'Monk', sub: 'Kensei', level: 17, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
   // spells already in the spellbook (options come from the book)
   { id: 'spellMastery', cls: 'Wizard', level: 18, feature: 'Spell Mastery', count: 2, book: [1, 2], labels: ['Level 1', 'Level 2'] },
   { id: 'signatureSpells', cls: 'Wizard', level: 20, feature: 'Signature Spells', count: 2, book: [3, 3], labels: ['Level 3', 'Level 3'] },
@@ -44,9 +55,67 @@ export function choicesAt(row, sc) {
 }
 // options per pick: [[...], [...]] (one list per pick)
 export function choiceOptions(def, d, db) {
+  if (def.weapons) return Array.from({ length: def.count || 1 }, () => kenseiWeapons(db));
   if (!def.book) return Array.from({ length: def.count || 1 }, () => def.options);
   const sc = d.spellcasting?.find((c) => c.cls === def.cls);
   const book = [...(sc?.chosen?.book || []), ...(d.grants || []).filter((g) => g.owner === def.cls && g.toBook).flatMap((g) => g.picked || [])];
   return def.book.map((lvl) => book.filter((n) => db.spellByName?.get(norm(n))?.level === lvl));
 }
 export const lineOf = (def, v) => `${def.line || def.feature}: ${v}`;
+
+// Simple and Martial weapons without Heavy or Special (Longbow allowed): Kensei Weapons
+function kenseiWeapons(db) {
+  const prop = (x) => (x.property || []).map((p) => String(typeof p === 'string' ? p : p.uid || '').split('|')[0]);
+  const out = new Set();
+  for (const x of db.items || []) {
+    if (!['simple', 'martial'].includes(x.weaponCategory) || (x.rarity && x.rarity !== 'none') || x.age || /\+\d/.test(x.name)) continue;
+    const p = prop(x); if ((p.includes('H') && x.name !== 'Longbow') || p.includes('S')) continue;
+    out.add(x.name);
+  }
+  return [...out].sort();
+}
+// The option a subclass's spell list follows (Divine Soul affinity, Genie kind), from the level where it was picked
+export function subSpellOption(st, cls) {
+  for (const lv of st.levels || []) {
+    if (lv.cls !== cls) continue;
+    for (const def of FEATURE_CHOICES.filter((c) => c.spellOption && c.cls === cls)) { const v = lv.fc?.[def.id]?.[0]; if (v) return v; }
+  }
+  return null;
+}
+
+// ---------- feats: choices their data or text asks for that the rest of the web does not ----------
+// Kept in the feat's choices.x[id] (array); written to OTHER OPTIONS as line(v).
+const cap = (s) => String(s).replace(/\b\w/g, (c) => c.toUpperCase());
+const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
+const FEAT_TEXT = {
+  'Elemental Adept': { id: 'element', label: 'ชนิดความเสียหาย', options: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'] },
+  'Boon of Magic School Mastery': { id: 'school', label: 'สำนักเวท', options: SCHOOLS },
+};
+export function featChoiceDefs(fd, db) {
+  if (!fd) return [];
+  const out = [];
+  // Resistance to a damage type of your choice (Infernal Pact, Portal Jumper, Boon of Energy Resistance...)
+  for (const r of fd.resist || []) if (r.choose?.from) out.push({ id: 'resist', label: 'Resistance', count: r.choose.count || 1, options: r.choose.from.map(cap), line: (v) => `${fd.name}: ${v} Resistance` });
+  // Maneuvers / Metamagic from the feat (Martial Adept, Metamagic Adept)
+  for (const p of fd.optionalfeatureProgression || []) {
+    const n = +(p.progression?.['*'] ?? Object.values(p.progression || {})[0]) || 1;
+    const opts = (db.campaign?.otherOptions || []).filter((o) => (o.featureType || []).some((t) => (p.featureType || []).includes(t)));
+    out.push({ id: `opt:${p.name}`, label: p.name, count: n, options: opts.map((o) => o.sheet), line: (v) => v });
+  }
+  // one of the feat's versions (Strike of the Giants)
+  if (fd._versions?.length) {
+    const names = fd._versions.map((v) => String(v.name || '').split(';').pop().trim()).filter(Boolean);
+    if (names.length > 1) out.push({ id: 'version', label: 'แบบ', count: 1, options: names, line: (v) => `${fd.name}: ${v}` });
+  }
+  // text-only choices
+  const t = FEAT_TEXT[fd.name];
+  if (t) out.push({ ...t, count: 1, line: (v) => `${fd.name}: ${v}` });
+  // "an augmentation of your choice from the options below" (Altered): the named entries
+  if (/of your choice from the options below/i.test(JSON.stringify(fd.entries || []))) {
+    const names = (fd.entries || []).filter((e) => e?.type === 'entries' && e.name).map((e) => e.name);
+    if (names.length > 1) out.push({ id: 'option', label: 'ตัวเลือก', count: 1, options: names, line: (v) => `${fd.name}: ${v}` });
+  }
+  return out;
+}
+// Expertise a feat gives in a skill you are proficient in (Skill Expert, Prodigy, Boon of Skill...)
+export const featExpertiseCount = (fd) => (fd?.expertise || []).reduce((n, e) => n + (+e.anyProficientSkill || 0), 0);

@@ -6,7 +6,7 @@ import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
-import { choiceOptions } from './featurechoices.js';
+import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
 import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
 import { threadPost, baselineOf, THREAD_RE } from './tally.js';
 import { headerEmbed } from './header.js';
@@ -396,6 +396,15 @@ function featSubChoices(f, path, d, slot) {
     const shared = stl.from?.includes('anyTool') ? dd.toolChoices.find((c) => c.id === `feat:${slot}|stl`) : null;
     if (shared) count = Math.max(0, count - shared.picked.length);
     h += skillPicker(`${path}.skills`, count, from, `Skill จาก ${fd.name}${shared ? ` (เลือก Tool แทนได้ รวม ${stl.count || 1} อย่าง)` : ''}`);
+  }
+  // Expertise in a skill you are proficient in (Skill Expert, Prodigy, Boon of Skill...)
+  const ne = featExpertiseCount(fd);
+  if (ne) h += skillPicker(`${path}.expertise`, ne, R.SKILLS.map((x) => x.name).filter((n) => dd.skills[n]?.prof), `Expertise จาก ${fd.name} (เลือกจาก Skill ที่มี proficiency)`);
+  // Resistance, Maneuvers / Metamagic, the feat's version, damage type, school...
+  for (const c of featChoiceDefs(fd, db)) {
+    const cur = f.choices?.x?.[c.id] || [];
+    const opts = c.options.map((o) => [o, String(o).replace(/^(Maneuver|Metamagic): /, '')]);
+    h += `<label>${esc(c.label)}${c.count > 1 ? ` (เลือก ${c.count})` : ''} ${Array.from({ length: c.count }, (_, k) => sel(`${path}.x.${c.id}.${k}`, opts, cur[k])).join(' ')}</label>`;
   }
   const named = (fd.additionalSpells || []).filter((o) => o.name);
   if (named.length > 1 && !f.variant) h += `<label>รายชื่อ Spell ${sel(`${path}.spellOption`, named.map((o) => o.name), f.choices.spellOption)}</label>`;

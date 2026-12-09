@@ -79,7 +79,11 @@
  "Barbarian|Demonshard": {
   "languages": {
    "choose": 1,
-   "fixed": []
+   "fixed": [],
+   "from": [
+    "Abyssal",
+    "Infernal"
+   ]
   },
   "notes": "Demontongue: เลือกภาษา Abyssal หรือ Infernal"
  },
@@ -190,7 +194,7 @@
   }
  },
  "Bard|Swords": {
-  "notes": "Fighting Style เลือก Dueling หรือ Two-Weapon Fighting เท่านั้น (ใส่ในชีทเอง)",
+  "notes": "Fighting Style เลือก Dueling หรือ Two-Weapon Fighting เท่านั้น (เลือกในเว็บตอน Level 3)",
   "proficiencies": [
    "Medium Armor",
    "Scimitar"
@@ -401,7 +405,10 @@
   }
  },
  "Fighter|Nightwatcher": {
-  "notes": "Skilled Guardian: ได้ Expertise 1 สกิลจากสกิลที่ถนัด (ตั้ง Expertise ในชีทเอง) · Darkvision 60 ft (หรือ +60 ft)",
+  "expertise": {
+   "choose": 1
+  },
+  "notes": "Skilled Guardian: เลือก Expertise 1 สกิลจากสกิลที่ถนัด · Darkvision 60 ft (หรือ +60 ft)",
   "skills": {
    "choose": 2,
    "fixed": [],
@@ -455,7 +462,7 @@
   "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (ถ้าอยากเปลี่ยน แจ้ง DM)"
  },
  "Monk|Kensei": {
-  "notes": "Kensei Weapons: เลือกอาวุธ 2 ชนิด (ระยะประชิด 1 ระยะไกล 1 ไม่มี Heavy/Special, Longbow ได้) ได้ความถนัดและนับเป็น Monk Weapon (ใส่ในชีทเอง)",
+  "notes": "Kensei Weapons: เลือกอาวุธ 2 ชนิด (ระยะประชิด 1 ระยะไกล 1 ไม่มี Heavy/Special, Longbow ได้) ได้ความถนัดและนับเป็น Monk Weapon (เลือกในเว็บ)",
   "proficiencies": [
    "Kensei weapons (choice: 1 melee + 1 ranged)"
   ],
@@ -686,7 +693,7 @@
   }
  },
  "Sorcerer|Divine Soul": {
-  "notes": "เลือก Affinity 1 แบบ: Good = Cure Wounds, Evil = Inflict Wounds, Law = Bless, Chaos = Bane, Neutrality = Protection from Evil and Good"
+  "notes": "เลือก Affinity ในเว็บ: Good = Cure Wounds, Evil = Inflict Wounds, Law = Bless, Chaos = Bane, Neutrality = Protection from Evil and Good"
  },
  "Sorcerer|Frost": {
   "notes": "Frozen Body: Max HP +3 ตอน L3 และ +1 ทุกเลเวล Sorcerer (L5 รวม +5 HP ต้องแก้ HP ในชีทเอง)"
@@ -722,7 +729,7 @@
   }
  },
  "Sorcerer|Wretched Bloodline": {
-  "notes": "Blood Ties: ร่าย Detect Evil and Good ฟรี 1 ครั้ง/Short หรือ Long Rest · Wretched Curse: ถ้าเลือก Hulking จะได้ Max HP +1 ต่อเลเวล Sorcerer (แก้ HP ในชีทเอง)"
+  "notes": "Blood Ties: ร่าย Detect Evil and Good ฟรี 1 ครั้ง/Short หรือ Long Rest · เลือกชนิดผู้สาปและ Wretched Curse ในเว็บ (Hulking เพิ่ม Max HP ให้แล้ว)"
  },
  "Warlock|Coven": {
   "notes": "Hag's Eye: ได้ Hag's Eye ใช้เป็น Arcane Focus และร่าย Hex ฟรีเท่ากับ CHA mod ครั้ง/Long Rest"
@@ -731,7 +738,7 @@
   "notes": "Conjure Animals เรียกได้เฉพาะค้างคาว หนู หรือหมาป่า · Darkvision 60 ft (หรือ +60 ft)"
  },
  "Warlock|Genie": {
-  "notes": "เลือกชนิดจินนี่ แล้วเลือกได้เฉพาะ Spell ของชนิดนั้น: Dao = Sanctuary, Spike Growth, Meld into Stone · Djinni = Thunderwave, Gust of Wind, Wind Wall · Efreeti = Burning Hands, Scorching Ray, Fireball · Marid = Fog Cloud, Blur, Sleet Storm"
+  "notes": "เลือกชนิดจินนี่ในเว็บ แล้วเลือกได้เฉพาะ Spell ของชนิดนั้น: Dao = Sanctuary, Spike Growth, Meld into Stone · Djinni = Thunderwave, Gust of Wind, Wind Wall · Efreeti = Burning Hands, Scorching Ray, Fireball · Marid = Fog Cloud, Blur, Sleet Storm"
  },
  "Warlock|Hexblade": {
   "proficiencies": [

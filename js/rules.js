@@ -3,7 +3,7 @@
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
 import { LEVEL5_ITEMS } from './magicitems.js';
 import { wildShapeRules, formProblem } from './wildshape.js';
-import { choicesAt, landSpells } from './featurechoices.js';
+import { choicesAt, landSpells, featChoiceDefs, featExpertiseCount, subSpellOption } from './featurechoices.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -383,6 +383,8 @@ export function derive(db, st) {
       const add = row.classLevel === subclassLevel(row.cls) ? subclassLevel(row.cls) : 1;
       bonus += add; bonusNotes.push(`${sc._camp.sheet} +${add}`);
     }
+    // Wretched Bloodline, Hulking curse: +1 at Sorcerer 3 and +1 every Sorcerer level after
+    if (row.clsName === 'Sorcerer' && row.classLevel >= 3 && st.levels.some((l) => l.cls === 'Sorcerer' && l.fc?.wretchedCurse?.[0] === 'Hulking')) { bonus += 1; bonusNotes.push('Hulking +1'); }
     const val = Math.max(1, die + conMod) + bonus;
     hp += val;
     hpRows.push({ charLevel: i + 1, cls: row.clsName, classLevel: row.classLevel, die: `${i === 0 ? 'd' + faces + ' (เต็ม)' : 'd' + faces + ' (เฉลี่ย)'}`, dieVal: die, con: conMod, bonus, bonusNotes, val });
@@ -444,6 +446,13 @@ export function derive(db, st) {
   }
   for (const row of out.levelRows) for (const s of row.lv.expertise || []) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} ต้องมี proficiency ก่อน`); }
   for (const s of subExp.map(skillName)) { if (skills[s]) skills[s].exp = true; else out.issues.push(`Expertise ใน ${s} (Subclass) ต้องมี proficiency ก่อน`); }
+  // feats that give Expertise in a skill you are proficient in (Skill Expert, Prodigy, Boon of Skill...)
+  for (const f of feats) {
+    const n = featExpertiseCount(f.data); if (!n) continue;
+    const picked = (f.choices?.expertise || []).filter(Boolean);
+    for (const s of picked) { if (skills[s]?.prof) skills[s].exp = true; else out.issues.push(`${f.name}: Expertise ใน ${s} ต้องมี proficiency ก่อน`); }
+    if (picked.length < n) out.issues.push(`${f.name}: ยังไม่ได้เลือก Expertise`);
+  }
   for (const [n, x] of Object.entries(skills)) if (x.from.length > 1) {
     // every copy comes with the character (nothing the player picked): nothing to change, so the DM decides
     if (x.keys.every((k) => /:fixed$|^feat:/.test(k))) out.warnings.push(`Skill ${n} ได้ซ้ำจาก ${x.from.join(', ')} (ได้มาเองทั้งคู่ เปลี่ยนไม่ได้) ถาม DM ว่าได้ Skill อื่นแทนไหม`);
@@ -660,7 +669,7 @@ function deriveSpells(db, st, out) {
   for (const c of out.classOrder) {
     const sc = out.subclasses[c];
     if (!sc?.additionalSpells) continue;
-    const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, null);
+    const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c));
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
   // picked options with their own spells (Pact of the Tome, Pact of the Chain, Armor of Shadows...):
@@ -740,6 +749,11 @@ function validate(db, st, out) {
   for (const f of out.feats) {
     const fd = f.data; if (!fd) continue;
     if (fd.ability?.some((x) => x.choose) && !f.choices?.ability) I.push(`${f.name}: ยังไม่ได้เลือก Ability ที่จะเพิ่ม`);
+    for (const c of featChoiceDefs(fd, db)) {
+      const p = (f.choices?.x?.[c.id] || []).filter(Boolean);
+      if (p.length < c.count) I.push(`${f.name}: ยังไม่ได้เลือก${c.label}`);
+      else if (new Set(p).size < p.length) I.push(`${f.name}: ${c.label} เลือกซ้ำกัน ต้องเป็นคนละอย่าง`);
+    }
     if (f.spellAbilityChoices && !f.choices?.spellAbility) I.push(`${f.name}: ยังไม่ได้เลือก Ability ที่ใช้ร่าย Spell`);
     const named = (fd.additionalSpells || []).filter((o) => o.name);
     if (named.length > 1 && !f.variant && !f.choices?.spellOption) I.push(`${f.name}: ยังไม่ได้เลือกรายชื่อ Spell`);
@@ -1061,7 +1075,7 @@ function deriveProficiencies(db, st, out) {
       for (const name of g.tools.fixed || []) T.push({ name: toolName(db, name), from: label, ...place });
       if (g.tools.choose) TC.push({ id: `${pre}|0`, label, what: !from.length ? 'Tool ใดก็ได้' : from.map((x) => TOOL_TYPES[GENERIC_TOOLS[String(x).toLowerCase()]] || x).join(' / '), count: g.tools.choose, options: [...new Set(opts)], ...place });
     }
-    if (g.languages) addLangs(pre, label, { fixed: (g.languages.fixed || []).map((x) => langName(db, x)), choose: g.languages.choose ? [{ count: g.languages.choose, options: null, what: 'ภาษาใดก็ได้' }] : [] }, place);
+    if (g.languages) addLangs(pre, label, { fixed: (g.languages.fixed || []).map((x) => langName(db, x)), choose: g.languages.choose ? [{ count: g.languages.choose, options: g.languages.from || null, what: g.languages.from ? g.languages.from.join(' หรือ ') : 'ภาษาใดก็ได้' }] : [] }, place);
     if (g.skills?.orLanguage) {
       const total = g.skills.choose || 1; const used = (row.lv.subSkills || []).length;
       LC.push({ id: `${pre}|or`, label, what: 'ภาษาใดก็ได้ (แทน Skill)', count: Math.max(0, total - used), options: allLangs, shared: { total, other: used, what: ' Skill หรือภาษา' }, ...place });

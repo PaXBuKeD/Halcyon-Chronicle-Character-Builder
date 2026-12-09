@@ -6,7 +6,7 @@ import { BOXES, wrapLines } from './wrap.js';
 import { findItem } from './equip.js';
 import { beastText } from './wildshape.js';
 import { shopState, itemNote, priceText } from './shop.js';
-import { choicesAt, lineOf } from './featurechoices.js';
+import { choicesAt, lineOf, featChoiceDefs } from './featurechoices.js';
 import { magicItemOf, START5 } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
@@ -79,6 +79,8 @@ export function buildSheetPayload(db, st, d, equip) {
     const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
     for (const def of choicesAt(row, sc)) for (const x of (row.lv.fc?.[def.id] || []).filter(Boolean)) others.push(lineOf(def, x));
   }
+  // what a feat asks for (Infernal Pact: Fire Resistance, Maneuver: Trip Attack, Elemental Adept: Cold...)
+  for (const f of d.feats) for (const c of featChoiceDefs(f.data, db)) for (const x of (f.choices?.x?.[c.id] || []).filter(Boolean)) others.push(c.line(x));
   // Druid Wild Shape known forms: one line each in OTHER OPTIONS AND FEATURES ("Wild Shape: Wolf", note = stat block)
   if (d.wildShape) others.push(...d.wildShape.chosen.map((n) => `Wild Shape: ${n}`));
   others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
