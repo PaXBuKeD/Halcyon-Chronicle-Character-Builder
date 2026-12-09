@@ -52,7 +52,7 @@ export const FORUM_TAGS = {
 };
 export function forumTags(cells) {
   const parts = String(cells.T5 || '').split('/').map((x) => x.trim()).filter(Boolean)
-    .map((x) => ({ name: (x.match(/^[A-Za-z]+/) || [''])[0], lvl: Number((x.match(/(\d+)\s*$/) || [0, 0])[1]) }));
+    .map((x) => ({ name: Object.keys(FORUM_TAGS.cls).find((c) => new RegExp(`\\b${c}\\b`, 'i').test(x)) || '', lvl: Number((x.match(/(\d+)\D*$/) || [0, 0])[1]) }));
   const total = parts.reduce((s, p) => s + p.lvl, 0);
   const tags = [];
   if (total) tags.push(FORUM_TAGS.tier[total <= 4 ? 0 : total <= 10 ? 1 : total <= 16 ? 2 : 3]);
