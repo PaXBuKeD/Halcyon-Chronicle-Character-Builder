@@ -3,10 +3,9 @@
 // spell slots and attacks from them and from its data tabs (Race / Class / Attack / Gear Info).
 // Cells a formula sits in are never written (the sheet's import menu also skips them).
 import { buildSheetPayload, featureNotes } from './sheet.js';
+import { START5 } from './magicitems.js';
 import { featureGroups, layoutFeatures } from './sheetv4.js';
 
-// XP at the start of each level: the sheet works out the level (AL6) from the XP in AE7
-export const XP = [0, 0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
 
 // v2.1 cells the template has formulas in (the web must not write them)
 const FORMULA_CELLS = /^(AL6|H14|C1[358]|C2[0358]|C3[0358]|C40|H1[7-9]|H2[0-2]|I1[7-9]|I2\d|I3\d|I4[0-2]|R12|U16|V12|Z12|R25|C45|C5[12]|R57|Y3[2-6]|AC3[2-6]|U91|AB91|AI91|AK101|E107|AK113|E119|AK124|E129|AK134|E138|AK142)$/;
@@ -27,8 +26,10 @@ export function build21Payload(db, st, d, equip) {
   for (const k of Object.keys(notes)) if (/^(C|P|AC)(59|6\d|7\d|8[0-4])$/.test(k)) delete notes[k];
   for (const k of Object.keys(styles)) if (/^(C|P|AC)(59|6\d|7\d|8[0-4])$/.test(k)) delete styles[k];
 
-  // the sheet's level comes from XP
-  delete v.AL6; v.AE7 = XP[Math.min(20, Math.max(1, d.level))];
+  // the campaign has no XP: the sheet adds up the class levels in T5 (AL6); AE7 is the DOWNTIME box
+  delete v.AL6; delete v.AE7;
+  if (d.level >= 5 && st.start5) v.AE7 = START5.dt;
+  const invNotes = { ...(p.notes.Inventory || {}) }; delete invNotes.D12; // the 40 DT has its own box now
   v.AQ4 = '2.1';
 
   // feature list C59:AC84: plain names Avrae can match, grouped under headers (bold, set by the import menu)
@@ -63,7 +64,7 @@ export function build21Payload(db, st, d, equip) {
   return {
     ...p, sheet: '2.1', featureNotes: {},
     cells: { 'v2.1': v, Additional: p.cells.Additional, Inventory: p.cells.Inventory },
-    notes: { 'v2.1': notes, Additional: p.notes.Additional, Inventory: p.notes.Inventory },
+    notes: { 'v2.1': notes, Additional: p.notes.Additional, Inventory: invNotes },
     styles: { 'v2.1': styles, Additional: p.styles.Additional },
     overflow: [], issues21: issues,
   };

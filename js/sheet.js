@@ -266,7 +266,7 @@ export function summaryText(db, st, d, e) {
   L.push(`HP ${d.hp.total} · AC ${d.ac} · Speed ${d.speed}`);
   const mi = d.level >= 5 ? magicItemOf(st) : null;
   if (mi) L.push(`Magic Item (Level 5): ${mi.display}`);
-  if (d.level >= 5 && st.start5) L.push(`เริ่มที่ Level 5: +${START5.gp} GP, ${START5.dt} DT (ชีทไม่มีช่อง DT: อยู่ในหมายเหตุของช่อง GP แท็บ Inventory)`);
+  if (d.level >= 5 && st.start5) L.push(`เริ่มที่ Level 5: +${START5.gp} GP, ${START5.dt} DT`);
   L.push(ABIL.map((a) => `${a.toUpperCase()} ${d.ab[a].total}`).join(' · '));
   if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => sheetFeatName(db, f)).join(', ')}`);
   const langs = uniq(['Common', ...(st.languages || []).filter(Boolean), ...(d.extraLanguages || []).map((x) => x.name)]);
