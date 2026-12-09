@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>อัปเดตการ์ดตัวละคร · Halcyon Chronicles</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .dmbox { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  .dmbox label { display: block; margin: 10px 0 4px; }
+  .dmbox input { width: 100%; box-sizing: border-box; }
+  .dmrow { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; align-items: center; }
+  .cardprev { border-left: 4px solid #c8963e; padding: 8px 12px; margin: 12px 0; background: rgba(255,255,255,.04); }
+  .cardprev img { max-width: 100%; max-height: 260px; display: block; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="dmbox">
+  <h1>อัปเดตการ์ดตัวละคร</h1>
+  <p class="muted">อ่านข้อมูลจาก Google Sheet ของตัวละคร แล้วให้ Tally แก้การ์ดบนหัวโพสต์ของตัวละครใน Discord ให้ตรงกับ Sheet (ไม่โพสต์ข้อความอื่น)</p>
+  <div id="links">
+    <label>ลิงก์ thread ของตัวละครใน Discord <span class="muted">(คลิกขวาที่โพสต์ → Copy Link หรือใส่เลข ID ของ thread)</span><input id="thread" placeholder="https://discord.com/channels/..."></label>
+    <label>ลิงก์ Google Sheet ของตัวละคร <span class="muted">(แชร์แบบ Anyone with the link)</span><input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+  </div>
+  <label>ลิงก์ภาพตัวละคร <span class="muted">(ไม่บังคับ: ใช้เมื่อภาพจาก Sheet ไม่ขึ้น ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB · เว้นว่าง = ใช้ภาพใน Sheet ถ้าไม่มี ใช้ภาพเดิมบนการ์ด)</span><input id="img" placeholder="https://i.imgur.com/....png"></label>
+  <div class="dmrow"><button class="primary" id="go">อ่าน Sheet</button> <span id="st" class="muted"></span></div>
+  <div id="prev"></div>
+  <form id="cardForm" method="post" target="_blank" accept-charset="UTF-8">
+    <input type="hidden" name="action" value="card"><input type="hidden" name="thread"><input type="hidden" name="header">
+    <button class="primary" id="send" type="submit" disabled>🦅 ให้ Tally อัปเดตการ์ด</button>
+  </form>
+</div>
+<script type="module">
+import { CONFIG } from './js/config.js';
+import { cardHeader, sheetIdOfLink, threadIdOfLink, readCardCells } from './js/card.js';
+const $ = (s) => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+// from the link on the card: ?t=<thread id>&s=<sheet id>
+if (q.get('t')) $('#thread').value = q.get('t');
+if (q.get('s')) $('#sheet').value = `https://docs.google.com/spreadsheets/d/${q.get('s')}/edit`;
+if (q.get('t') && q.get('s')) $('#links').hidden = true;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let last = null;
+function fill() {
+  if (!last) return;
+  const img = $('#img').value.trim();
+  const tid = threadIdOfLink($('#thread').value);
+  const h = cardHeader(last.v, last.id, { img, cardPage: new URL('card.html', location.href).href, threadId: tid });
+  $('#cardForm').setAttribute('action', CONFIG.loreUrl);
+  $('#cardForm').querySelector('[name=thread]').value = $('#thread').value.trim();
+  $('#cardForm').querySelector('[name=header]').value = JSON.stringify(h);
+  $('#prev').innerHTML = `<div class="cardprev"><b>${esc(h.title)}</b><br>${h.fields.map((f) => `<span class="muted">${esc(f.name)}:</span> ${esc(f.value)}`).join('<br>')}${h.image ? `<img src="${esc(h.image.url)}" alt="">` : '<p class="muted">ไม่มีลิงก์ภาพ: การ์ดจะใช้ภาพเดิม</p>'}</div>`;
+  $('#send').disabled = !(CONFIG.loreUrl && tid);
+  if (!tid) $('#st').textContent = 'ใส่ลิงก์ thread ให้ถูกต้องก่อน';
+}
+$('#go').onclick = async () => {
+  const id = sheetIdOfLink($('#sheet').value);
+  if (!id) { $('#st').textContent = 'ลิงก์ Sheet ไม่ถูกต้อง'; return; }
+  $('#st').textContent = 'กำลังอ่าน Sheet…';
+  try {
+    last = { v: await readCardCells(id), id };
+    $('#st').textContent = 'ตรวจการ์ดด้านล่าง แล้วกดให้ Tally อัปเดตการ์ด';
+    fill();
+  } catch {
+    $('#st').textContent = 'อ่าน Sheet ไม่ได้: ตรวจว่า Sheet แชร์เป็น Anyone with the link (Viewer) แล้ว';
+  }
+};
+$('#img').oninput = fill; $('#thread').oninput = fill;
+if (q.get('s')) $('#go').click();
+</script>
+</body>
+</html>

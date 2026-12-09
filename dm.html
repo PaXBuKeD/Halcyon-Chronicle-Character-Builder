@@ -28,9 +28,9 @@
   <label>ข้อความ <textarea id="out"></textarea></label>
   <div class="dmrow"><button id="copy">📋 คัดลอกข้อความ</button></div>
   <h2>ให้ Tally สร้างโพสต์ (แนะนำ)</h2>
-  <p class="muted">Tally จะสร้างโพสต์ใน forum ตัวละคร ชื่อโพสต์คือชื่อตัวละคร หัวโพสต์เป็นการ์ดตัวละคร (มีภาพถ้าใน Sheet ใส่ลิงก์ภาพไว้) พอผู้เล่นอัปเดตตัวละครผ่านเว็บ Tally จะแก้การ์ดให้เอง ส่งลิงก์โพสต์ที่ได้ให้ผู้เล่นใส่ในช่อง "ลิงก์ thread" ในเว็บ</p>
+  <p class="muted">Tally จะสร้างโพสต์ใน forum ตัวละคร ชื่อโพสต์คือชื่อตัวละคร หัวโพสต์เป็นการ์ดตัวละคร (มีภาพถ้าใน Sheet ใส่ลิงก์ภาพไว้) บนการ์ดมีลิงก์ "อัปเดตการ์ดจาก Sheet" ให้ผู้เล่นกดเองเมื่อแก้ Sheet (ชื่อ, Class, Species, รูป ฯลฯ)</p>
   <form id="tallyForm" method="post" target="_blank" accept-charset="UTF-8">
-    <input type="hidden" name="action" value="newpost"><input type="hidden" name="name"><input type="hidden" name="content"><input type="hidden" name="embed"><input type="hidden" name="tags"><input type="hidden" name="guild" value="1544425759861375116">
+    <input type="hidden" name="action" value="newpost"><input type="hidden" name="name"><input type="hidden" name="content"><input type="hidden" name="embed"><input type="hidden" name="tags"><input type="hidden" name="cardUrl"><input type="hidden" name="guild" value="1544425759861375116">
     <button class="primary" id="tallyBtn" type="submit" disabled>🦅 ให้ Tally สร้างโพสต์</button>
   </form>
 </div>
@@ -68,6 +68,8 @@ function fillTally() {
   const img = $('#img').value.trim();
   set('embed', JSON.stringify(headerEmbed(img ? { ...last.v, C176: img } : last.v, last.id)));
   set('tags', forumTags(last.v).join(','));
+  // the card gets a link for the player to refresh it from the Sheet (Tally adds the thread to it after posting)
+  set('cardUrl', new URL(`card.html?s=${last.id}`, location.href).href);
   $('#tallyBtn').disabled = !CONFIG.loreUrl;
 }
 $('#go').onclick = async () => {
