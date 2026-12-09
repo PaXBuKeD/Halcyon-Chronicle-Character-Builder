@@ -658,7 +658,9 @@ function wornAc(d) {
   if (shield) { best = { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` }; }
   return best;
 }
-const use21 = () => CONFIG.sheetWrite === false && CONFIG.sheetMode === '2.1' && st.mode !== 'levelup';
+// ?sheet=21 in the address turns the 2.1 steps on for testing before CONFIG.sheetMode is set for everyone
+const testing21 = () => /[?&]sheet=21\b/.test(globalThis.location?.search || '');
+const use21 = () => CONFIG.sheetWrite === false && (CONFIG.sheetMode === '2.1' || testing21()) && st.mode !== 'levelup';
 const payloadFor = (d, e) => (use21() ? build21Payload : buildV4Payload)(db, st, d, e);
 function sheetPayloadNow() { const d = R.derive(db, st); const p = payloadFor(d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
 function equipment(d) {
