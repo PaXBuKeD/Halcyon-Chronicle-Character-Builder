@@ -259,3 +259,12 @@ details.parent { margin-top: 10px; }
 .jsonbar button, .jsonbar .filebtn { font-size: 12px; }
 .fmode { font-size: 11px; padding: 1px 6px; margin-right: 4px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
 .fmode.and { border-color: #4a90d9; color: #9cc8ff; }
+
+.export .ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:8px 0 18px}
+.export .way{border:1px solid var(--line,#5a4a3a);border-radius:10px;padding:14px;background:rgba(255,255,255,.03)}
+.export .way h4{margin:0 0 6px}
+.export .tag{font-size:11px;font-weight:normal;border:1px solid currentColor;border-radius:8px;padding:1px 6px;margin-left:4px;opacity:.8}
+.export .card{margin-bottom:14px}
+ol.howto{padding-left:20px}
+ol.howto li{margin:6px 0}
+form.inline{display:inline}

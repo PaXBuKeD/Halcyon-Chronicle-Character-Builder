@@ -162,13 +162,14 @@ function landing() {
       <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
       ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
       ${has && st.mode !== 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
-      <p class="muted">มีไฟล์ตัวละคร (.json) อยู่แล้ว: <label class="filebtn">📂 นำเข้าไฟล์ .json มาแก้ต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
+      <p class="muted">มีไฟล์สำรองตัวละครที่ทำค้างไว้ (.json): <label class="filebtn">📂 เปิดไฟล์สำรองมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
     </div>
     <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
-      <ol class="muted"><li>เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → <b>เปิดตัวละครนี้ในเว็บ</b> (เว็บจะเปิดตัวละครให้เอง)</li>
-      <li>หรือเปิดไฟล์ .json ที่ดาวน์โหลดเก็บไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li>
-      <li>หรือวาง JSON ที่คัดลอกจาก Sheet (เมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON): <button data-action="pasteJson" data-mode="levelup">📥 วาง JSON จาก Sheet</button></li></ol>
+      <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
+      <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้:</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
+      <li><b>ครั้งก่อนกรอกเองผ่านเมนูใน Sheet:</b> ใน Sheet กดเมนู <b>Halcyon → ส่งออกตัวละคร</b> คัดลอกช่อง <b>A5</b> ของแท็บ JSON แล้วกด <button data-action="pasteJson" data-mode="levelup">📥 วางโค้ดตัวละครจาก Sheet</button></li>
+      <li><b>มีไฟล์สำรอง (.json) ในเครื่อง:</b> <label class="filebtn">📂 เปิดไฟล์สำรอง<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
     </div></div></section>`;
 }
@@ -221,8 +222,7 @@ function sidebar(d) {
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
-  <div class="jsonbar">${btn('💾 ส่งออก .json', 'download')} <label class="filebtn">📂 นำเข้า .json<input type="file" accept=".json" data-action="upload" data-mode="${m === 'levelup' ? 'levelup' : 'create'}"></label>
-    ${btn('📋 คัดลอกโค้ดสำหรับ Sheet', 'copySheetCode')} <button data-action="pasteJson" data-mode="${m === 'levelup' ? 'levelup' : 'create'}">📥 วาง JSON จาก Sheet</button></div>
+  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ไฟล์สำรอง (.json)', 'download')}</div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -678,23 +678,26 @@ function equipment(d) {
 function exportPanel(d) {
   const e = computeEquipment(d);
   const payload = buildSheetPayload(db, st, d, e);
-  return `<section><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
+  const up = st.mode === 'levelup';
+  return `<section class="export"><h2>${up ? 'อัปเดต Sheet ของตัวละคร' : 'ส่งออกไป Google Sheet ของแคมเปญ'}</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
     ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
     ${shopState(db, st, e).short ? '<p class="warn">ร้านค้า: เงินไม่พอกับของที่ซื้อ แก้ที่แท็บร้านค้าก่อน (Sheet จะลงเงินเป็น 0)</p>' : ''}
-    ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
     ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
-    <h3>สรุปสำหรับแนบ Ticket</h3>
+    ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
+    ${up ? '' : `<h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="8">${esc(summaryText(db, st, d))}</textarea>
-    ${btn('📋 คัดลอกสรุป', 'copySummary')}
-    <h3>บันทึกตัวละครไว้แก้ทีหลัง</h3>
-    ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
-    ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}
-    <p class="muted">ตัวละครที่ทำค้างไว้ถูกเก็บในเบราว์เซอร์นี้อัตโนมัติ</p></section>`;
+    ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
+    <h3>💾 ไฟล์สำรองในเครื่อง (ไม่บังคับ)</h3>
+    <p class="muted">ไฟล์ .json ใช้เปิดตัวละครกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) <b>ไม่ต้องใช้ไฟล์นี้กับ Sheet</b> ตัวละครที่ทำค้างก็เก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
+    ${btn('💾 ดาวน์โหลดไฟล์สำรอง (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์สำรอง<input type="file" accept=".json" data-action="upload"></label>
+    ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}</section>`;
 }
 
-// Create a new sheet, or write into this character's sheet (opened from it, or its link pasted here)
+// Two ways onto the sheet: A) the web writes it (Google permission), B) the player pastes a code into the sheet's own menu.
+// Tally's thread post goes first (both ways use it).
 function sheetForms(payload) {
+  const up = st.mode === 'levelup';
   const builderUrl = globalThis.location?.href ? location.href.split('#')[0].split('?')[0] : '';
   // Tally posts the level-up and shop record to the character's thread after the sheet is written
   const thread = st.shop?.thread || '';
@@ -706,24 +709,40 @@ function sheetForms(payload) {
   const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
   let h = '';
-  if (CONFIG.discordPost) {
-    h += `<h3>โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
+  // ---- Tally (thread post) ----
+  if (CONFIG.discordPost && up) {
+    h += `<div class="card"><h3>📣 โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
     if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
-    h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใส่เมื่ออยากเปลี่ยนภาพ Tally อัปโหลดภาพนี้ขึ้นโพสต์ให้ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
+    h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
     h += postText
-      ? `<p class="muted">${discord ? 'กดอัปเดต/สร้าง Sheet แล้ว Tally จะโพสต์ข้อความนี้ลง thread ให้เอง (กดซ้ำไม่โพสต์ซ้ำ)' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ข้อความนี้ให้ตอนกดอัปเดต/สร้าง Sheet'}</p><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
-        ${discord && CONFIG.loreUrl ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้ (สำหรับคนที่นำเข้าผ่านเมนูใน Sheet)</button></form><p class="muted">ปุ่มนี้ไม่ต้องให้สิทธิ์ Google ใช้คู่กับวิธี JSON ถ้ากดอัปเดต/สร้าง Sheet ในเว็บ Tally โพสต์ให้แล้ว ไม่ต้องกดซ้ำ</p>` : ''}`
+      ? `<details><summary>ดูข้อความที่ Tally จะโพสต์</summary><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}</details>
+        <p class="muted">${discord ? 'Tally จะโพสต์ให้ตอนทำวิธี A หรือกดปุ่มโพสต์ในวิธี B ด้านล่าง' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ให้'}</p>`
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
+    h += '</div>';
   }
-  h += '<h3>อัปเดต Sheet เดิม (อัปเลเวล / แก้ตัวละคร)</h3>';
-  h += `<label>ลิงก์ Sheet ของตัวละครนี้ <input type="text" data-path="sheet.url" value="${esc(st.sheet?.url || '')}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>`;
-  if (id) {
-    h += form({ target: id }, '🔄 อัปเดต Sheet เดิม', 'primary');
-    h += `<p class="muted">เขียนค่าใหม่ลง Sheet เดิม ไม่สร้างไฟล์ใหม่ ช่องที่เว็บเคยกรอกแล้วรอบนี้ไม่มี (เช่น Spell ที่เปลี่ยน) จะถูกล้าง ถ้าใน Sheet มีช่องที่แก้เองหลังเว็บเขียนครั้งล่าสุด จะขึ้นรายการให้ดูก่อนเขียนทับ</p>`;
-  } else h += '<p class="muted">เปิดตัวละครจาก Sheet (แท็บ Builder ใน Sheet → "เปิดตัวละครนี้ในเว็บ") หรือวางลิงก์ Sheet ที่สร้างจากเว็บไว้ด้านบน แล้วจะมีปุ่มอัปเดต</p>';
-  h += `<h3>สร้าง Sheet ใหม่</h3><p>กดปุ่มแล้วจะเปิดแท็บใหม่ สร้าง Sheet ของแคมเปญใน Google Drive ของคุณพร้อมกรอกข้อมูลทั้งหมด ครั้งแรก Google จะขออนุญาต (ขึ้นว่าแอปยังไม่ผ่านการตรวจ ให้กด Advanced → Go to … → Allow)</p>`;
-  h += form({}, '📄 สร้าง Sheet ใหม่ใน Google Drive ของฉัน', id ? '' : 'primary');
-  h += '<p class="muted">Spell และ Feature ใน Sheet จะมีหมายเหตุ (Note) รายละเอียดติดไปด้วย เอาเมาส์ชี้ที่ชื่อเพื่ออ่าน / ข้อมูลตัวละครเก็บในแท็บซ่อนของ Sheet ด้วย เปิดกลับมาแก้ในเว็บได้จากแท็บ Builder</p>';
+  h += `<h3>เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)</h3><div class="ways">`;
+  // ---- A: the web writes the sheet ----
+  h += `<div class="way"><h4>🅰 ให้เว็บกรอก Sheet ให้ <span class="tag">ง่ายสุด</span></h4>
+    <p class="muted">กดปุ่มเดียวจบ ครั้งแรก Google จะขอสิทธิ์ ให้ติ๊ก <b>เลือกทั้งหมด</b> (ถ้าขึ้นว่าแอปยังไม่ผ่านการตรวจ กด Advanced → Go to … → Allow)</p>`;
+  if (up) {
+    h += `<label>ลิงก์ Sheet ของตัวละครนี้ <input type="text" data-path="sheet.url" value="${esc(st.sheet?.url || '')}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>`;
+    h += id ? form({ target: id }, '🔄 อัปเดต Sheet เดิม', 'primary') + '<p class="muted">เขียนค่าใหม่ลง Sheet เดิม ถ้ามีช่องที่แก้เองใน Sheet จะขึ้นรายการให้ดูก่อนเขียนทับ</p>'
+      : '<p class="muted">ใส่ลิงก์ Sheet ด้านบนแล้วจะมีปุ่มอัปเดต</p>';
+  } else {
+    h += form({}, '📄 สร้าง Sheet ใหม่ใน Google Drive ของฉัน', 'primary');
+    h += '<p class="muted">ได้ Sheet ใหม่ที่กรอกครบ พร้อมหมายเหตุรายละเอียด Spell และ Feature</p>';
+  }
+  h += '</div>';
+  // ---- B: paste a code into the sheet's menu ----
+  h += `<div class="way"><h4>🅱 กรอกเองผ่านเมนูใน Sheet <span class="tag">ไม่ต้องให้สิทธิ์เว็บ</span></h4>
+    <p class="muted">สำหรับคนที่ไม่อยากให้เว็บเข้าถึง Google Drive สิทธิ์ที่ขอมีแค่ Sheet ไฟล์นั้นไฟล์เดียว</p>
+    <ol class="howto">
+      <li>${up ? 'เปิด Sheet ของตัวละคร' : `ทำสำเนา Sheet ต้นฉบับ: <a href="${esc(CONFIG.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet</a>`}</li>
+      <li>กดปุ่มนี้: ${btn('📋 คัดลอกโค้ดตัวละคร', 'copySheetCode')}</li>
+      <li>ใน Sheet ไปแท็บ <b>JSON</b> แล้ววางโค้ดลงช่อง <b>A2</b> <span class="muted">(ถ้ายังไม่มีแท็บ JSON กดเมนู Halcyon → นำเข้าตัวละคร หนึ่งครั้ง แท็บจะถูกสร้าง)</span></li>
+      <li>กดเมนู <b>Halcyon → นำเข้าตัวละคร</b> รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้)</span></li>
+      ${up && discord && CONFIG.loreUrl ? `<li>ให้ Tally โพสต์: <form class="inline" method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form></li>` : ''}
+    </ol></div></div>`;
   return h;
 }
 
@@ -1126,17 +1145,17 @@ function onClick(ev) {
   }
   if (a === 'copySheetCode') {
     sheetCode(sheetPayloadNow()).then((code) => {
-      const done = () => { b.textContent = '✔ คัดลอกแล้ว: วางในแท็บ JSON ช่อง A2 ของ Sheet'; };
+      const done = () => { b.textContent = '✔ คัดลอกแล้ว ไปวางในแท็บ JSON ช่อง A2 ของ Sheet'; };
       Promise.resolve(navigator.clipboard?.writeText(code)).then(done, () => { prompt('คัดลอกโค้ดนี้ (Ctrl+C):', code); });
     });
   }
   if (a === 'pasteJson') {
-    const txt = prompt('วาง JSON จาก Sheet (เมนู Halcyon → ส่งออก) หรือโค้ดจากเว็บ:');
+    const txt = prompt('วางโค้ดตัวละคร (ใน Sheet กดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON):');
     if (txt) readSheetCode(txt.trim()).then((o) => {
       st = migrate(o.state && o.app ? o.state : o);
       if (b.dataset.mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else st.mode = st.mode || 'create';
       atHome = false; save(); render();
-    }).catch(() => alert('ข้อความไม่ใช่ JSON หรือโค้ดของ Halcyon Character Builder'));
+    }).catch(() => alert('อ่านโค้ดนี้ไม่ได้: คัดลอกช่อง A5 ของแท็บ JSON ใน Sheet มาทั้งช่อง'));
   }
   if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
 }
