@@ -12,6 +12,7 @@ import { threadPost, baselineOf, THREAD_RE } from './tally.js';
 import { headerEmbed } from './header.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
+import { readPlayerCells } from './sheetread.js';
 import { buildSheetPayload, summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
@@ -177,7 +178,9 @@ function landing() {
         <details class="oldsheet"><summary>ย้ายตัวละครจาก Sheet เก่ามา Sheet ใหม่</summary>
         <ol class="howto"><li>ใน Sheet เก่า กดเมนู <b>Halcyon → ส่งออกตัวละคร</b></li>
         <li>ไปแท็บ <b>JSON</b> คลิกช่อง <b>A5</b> แล้วกด Ctrl+C</li>
-        <li>วางในกล่องนี้ แล้วกดปุ่มด้านล่าง<textarea id="oldcode" rows="3" placeholder="วางโค้ดจากช่อง A5 ที่นี่"></textarea>
+        <li>วางในกล่องนี้<textarea id="oldcode" rows="3" placeholder="วางโค้ดจากช่อง A5 ที่นี่"></textarea></li>
+        <li>วางลิงก์ Sheet เก่า เว็บจะดึงของและเงินล่าสุดจาก Sheet มาด้วย <span class="muted">(Sheet ต้องแชร์แบบ Anyone with the link)</span><input type="text" id="oldlink" placeholder="https://docs.google.com/spreadsheets/d/..."></li>
+        <li>
         <button class="primary" data-action="pasteOld">📥 เปิดตัวละครจากโค้ด</button></li></ol>
         <p class="muted">อัปเลเวลได้ตามปกติ เว็บจะบอกวิธีลงตัวละครใน Sheet ใหม่ตอนขั้นอัปเดต Sheet</p></details></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
@@ -731,7 +734,7 @@ function sheetForms(payload) {
     <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
     <li>ใน Sheet ใหม่ กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์</li>
     <li>ตั้งแชร์ Sheet ใหม่เป็น Anyone with the link (Viewer) แล้วใน Discord พิมพ์ <code>!import ลิงก์Sheetใหม่</code> ให้ Avrae ใช้ Sheet ใหม่</li></ol>
-    <p class="muted">ของหรือเงินที่แก้ใน Sheet เก่าเองจะไม่ติดมากับโค้ด ตรวจที่แท็บร้านค้าก่อนดาวน์โหลด ถ้าใส่ลิงก์ thread ไว้ Tally จะเปลี่ยนลิงก์ Sheet บนการ์ดหัวโพสต์เป็น Sheet ใหม่ให้</p></div>`;
+    <p class="muted">${st.sheetCells ? 'ของและเงินดึงมาจาก Sheet เก่าแล้ว' : 'ไม่ได้ใส่ลิงก์ Sheet เก่า ของที่พิมพ์เพิ่มใน Sheet เก่าเองจะไม่ตามมา ตรวจที่แท็บร้านค้าก่อนดาวน์โหลด'} ถ้าใส่ลิงก์ thread ไว้ Tally จะเปลี่ยนลิงก์ Sheet บนการ์ดหัวโพสต์เป็น Sheet ใหม่ให้</p></div>`;
   h += `<h3>${fromOldSheet && up ? 'หรือเลือกวิธีอื่น' : 'เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)'}</h3><div class="ways">`;
   // ---- A: the web writes the sheet ----
   h += `<div class="way"><h4>🅰 ให้เว็บกรอก Sheet ให้ <span class="tag">ง่ายสุด</span></h4>
@@ -1156,9 +1159,17 @@ function onClick(ev) {
   }
   if (a === 'pasteOld') {
     const txt = document.getElementById('oldcode')?.value || '';
+    const id = sheetIdOf(document.getElementById('oldlink')?.value || '');
     if (!txt.trim()) { alert('วางโค้ดจากช่อง A5 ของ Sheet เก่าก่อน'); return; }
-    readCode(txt).then((o) => { setOldSheet(true); openCharacter(o, 'levelup'); })
-      .catch(() => alert('อ่านโค้ดนี้ไม่ได้: ใน Sheet เก่ากดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON มาทั้งช่อง'));
+    if (!id && !confirm('ยังไม่ได้ใส่ลิงก์ Sheet เก่า: ของและเงินจะเป็นตามที่เว็บบันทึกไว้ครั้งล่าสุด ของที่พิมพ์เพิ่มใน Sheet เองจะไม่ตามมา\n\nเปิดต่อโดยไม่ใช้ลิงก์?')) return;
+    b.disabled = true; b.textContent = 'กำลังอ่าน Sheet เก่า…';
+    readCode(txt).catch(() => { throw new Error('code'); })
+      .then(async (o) => { const cells = id ? await readPlayerCells(id).catch(() => { throw new Error('sheet'); }) : null; setOldSheet(true); openCharacter(o, 'levelup', cells); })
+      .catch((err) => {
+        b.disabled = false; b.textContent = '📥 เปิดตัวละครจากโค้ด';
+        alert(err.message === 'sheet' ? 'อ่าน Sheet เก่าไม่ได้: ใน Sheet กด Share → General access เป็น Anyone with the link แล้วลองใหม่ (หรือเช็กว่าลิงก์ถูกไฟล์)'
+          : 'อ่านโค้ดนี้ไม่ได้: ใน Sheet เก่ากดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON มาทั้งช่อง');
+      });
     return;
   }
   if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
@@ -1171,11 +1182,12 @@ async function readCode(txt) {
   const bytes = Uint8Array.from(atob(txt.slice(4).replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
-function openCharacter(o, mode) {
+// cells: the sheet's own inventory, money and worn armor (from the sheet menu's file, or read from an old sheet's link)
+function openCharacter(o, mode, cells) {
   st = migrate(o.state && o.app ? o.state : o);
   if (!st || !Array.isArray(st.levels)) throw new Error('not a character');
   if (mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
-  else if (mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = null; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
+  else if (mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = cells || o.sheetCells || null; if (o.sheet?.id) st.sheet = o.sheet; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
   atHome = false; save(); render();
 }
 
