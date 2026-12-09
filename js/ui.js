@@ -717,7 +717,8 @@ function tallyInfo(payload) {
   const sid = sheetIdOf(st.sheet?.url) || st.sheet?.id || '';
   // the card's picture changes only when a link is put in for this post; otherwise the card keeps its picture
   const header = headerEmbed({ ...(payload.cells?.['v2.1'] || {}), C176: st.cardImg || '', I176: '' }, sid);
-  const discord = postText && THREAD_RE.test(thread) && CONFIG.loreUrl ? { thread, text: postText, header, url: CONFIG.loreUrl } : null;
+  // with no text (nothing new to post) the thread still rides along: moving an old sheet to v4 posts the new link
+  const discord = THREAD_RE.test(thread) && CONFIG.loreUrl && (postText || st.mode === 'levelup') ? { thread, text: postText, header, url: CONFIG.loreUrl } : null;
   return { thread, postText, header, discord };
 }
 function sheetForms(payload) {
@@ -736,7 +737,7 @@ function sheetForms(payload) {
     h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
     h += postText
       ? `<details><summary>ดูข้อความที่ Tally จะโพสต์ / โพสต์เองถ้า Tally ไม่โพสต์</summary><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
-        ${discord ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form><p class="muted">ใช้เมื่อลง Sheet แล้วแต่ Tally ไม่โพสต์ (กดซ้ำจะโพสต์ซ้ำ)</p>` : ''}</details>`
+        ${discord && postText ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form><p class="muted">ใช้เมื่อลง Sheet แล้วแต่ Tally ไม่โพสต์ (กดซ้ำจะโพสต์ซ้ำ)</p>` : ''}</details>`
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
     h += '</div>';
   }
