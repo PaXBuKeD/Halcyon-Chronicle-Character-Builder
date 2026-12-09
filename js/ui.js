@@ -565,6 +565,7 @@ function choiceUI(d, row, c, p) {
     }
     case 'bonusSkills': return skillPicker(`${p}.bonusSkills`, c.count, c.from, `${esc(c.feature)}: Skill เพิ่มจากรายชื่อ ${esc(lv.cls)}`);
     case 'subSkills': return skillPicker(`${p}.subSkills`, c.count, c.from, `Skill จาก Subclass ${esc(c.sub)}${c.expertise ? ' (ได้ Expertise ด้วย)' : ''}${c.orLanguage ? ` (เลือกภาษาแทนได้ รวม ${c.total} อย่าง)` : ''}`);
+    case 'subDupSkills': return skillPicker(`${p}.subDupSkills`, c.count, c.from, `Skill แทนตัวที่มีอยู่แล้ว (Subclass ${esc(c.sub)})`);
     case 'subExpertise': return skillPicker(`${p}.subExpertise`, c.count, (c.from || Object.keys(d.skills)).filter((s) => d.skills[s]), `Expertise จาก Subclass ${esc(c.sub)}`);
     case 'spells': {
       const s = lv.spells || {};

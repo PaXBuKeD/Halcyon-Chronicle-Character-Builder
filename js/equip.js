@@ -90,5 +90,6 @@ export function computeEquipment(db, st, d) {
   const mi = d.level >= 5 ? magicItemOf(st) : null;
   if (mi && (!mi.weapon || st.magicItem?.weapon)) items.push({ name: mi.display, qty: 1, magic: true });
   if (d.level >= 5 && st.start5) cp += START5.gp * 100;
-  return { items, cp, money: money(cp), notes, cOpts, bOpts, nonCore: nonCoreItems(bgLines), magic: mi };
+  // things a subclass hands over (Alchemist's Supplies, Herbalism Kit...): added to the inventory with the shop
+  return { items, cp, money: money(cp), notes, cOpts, bOpts, nonCore: nonCoreItems(bgLines), magic: mi, granted: d.grantedItems || [] };
 }

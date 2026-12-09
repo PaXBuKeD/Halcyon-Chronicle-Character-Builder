@@ -52,6 +52,10 @@ export function buildSheetPayload(db, st, d, equip) {
   const spFeat = d.feats.find((f) => f.slot === 'species');
   if (spFeat) cfg.C16 = sheetFeatName(db, spFeat);
   for (const l of st.levels) { if (l.order && l.cls === 'Cleric') cfg.C24 = l.order; if (l.order && l.cls === 'Druid') cfg.C25 = l.order; }
+  // Wretched Bloodline, Hulking curse: the sheet has no row for it, so its Max HP goes in the Engine tab's extra Max HP (C21)
+  const hulk = d.hp?.rows?.filter((r) => (r.bonusNotes || []).includes('Hulking +1')).length || 0;
+  const cfgNotes = {};
+  if (hulk) { cfg.C21 = hulk; cfgNotes.C21 = `Hulking (Wretched Curse) +${hulk} Max HP ใส่โดย Character Builder`; }
 
   // skills: Sheet v3 bubbles H25:H42 are plain inputs (Avrae style): 1 = proficient, 'e' = expertise, 0 = none.
   // Every skill is written, the background's fixed ones too (the sheet no longer ticks them itself).
@@ -161,7 +165,7 @@ export function buildSheetPayload(db, st, d, equip) {
   return {
     app: 'halcyon-builder', v: 5, sheet: 'v3', state, featureNotes: featureNotes(db, st, d),
     cells: { 'v2.1': v, Additional: add, Engine: cfg, Inventory: inv },
-    notes: { 'v2.1': notes, Additional: addNotes, Inventory: invNotes },
+    notes: { 'v2.1': notes, Additional: addNotes, Inventory: invNotes, Engine: cfgNotes },
     styles: { 'v2.1': styles, Additional: addStyles },
     overflow: lay.overflow,
   };

@@ -57,7 +57,10 @@
   }
  },
  "Artificer|Maverick": {
-  "notes": "ถ้าถนัด Tinker's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM) · เลือก Cantrip 1 อย่างจาก Artificer/Cleric/Wizard (ใช้ INT) · เตรียม Spell เพิ่มเท่ากับ Proficiency Bonus จาก Artificer/Cleric/Wizard · Arcane Prototype 1 ชิ้น (L3) / 2 ชิ้น (L5)",
+  "dup": {
+   "tools": true
+  },
+  "notes": "ถ้าถนัด Tinker's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (เลือกในเว็บ) · เลือก Cantrip 1 อย่างจาก Artificer/Cleric/Wizard (ใช้ INT) · เตรียม Spell เพิ่มเท่ากับ Proficiency Bonus จาก Artificer/Cleric/Wizard · Arcane Prototype 1 ชิ้น (L3) / 2 ชิ้น (L5)",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -88,7 +91,10 @@
   "notes": "Demontongue: เลือกภาษา Abyssal หรือ Infernal"
  },
  "Barbarian|Experiment": {
-  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง)",
+  "items": [
+   "Alchemist's Supplies"
+  ],
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (เว็บใส่ใน Inventory ให้)",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -98,7 +104,7 @@
   }
  },
  "Barbarian|Fractured": {
-  "notes": "Mask of Civility: เลือกระหว่างความถนัด Artisan's Tools 1 อย่าง หรือภาษา 1 ภาษา (ใส่ในชีทเอง)",
+  "notes": "Mask of Civility: เลือกระหว่างความถนัด Artisan's Tools 1 อย่าง หรือภาษา 1 ภาษา (เลือกในเว็บ)",
   "skills": {
    "choose": 1,
    "fixed": [],
@@ -111,25 +117,32 @@
     "Persuasion",
     "Religion"
    ]
-  }
+  },
+  "toolOrLanguage": true
  },
  "Barbarian|Giant": {
+  "dup": {
+   "languages": true
+  },
   "languages": {
    "choose": 0,
    "fixed": [
     "Giant"
    ]
   },
-  "notes": "ได้ภาษา Giant (ถ้ารู้อยู่แล้วเลือกภาษาอื่นแทน แจ้ง DM) · Cantrip ใช้ Wisdom"
+  "notes": "ได้ภาษา Giant (ถ้ารู้อยู่แล้วเลือกภาษาอื่นแทนในเว็บ) · Cantrip ใช้ Wisdom"
  },
  "Barbarian|Glacier": {
-  "notes": "Frosted Flesh: ไม่ใส่เกราะได้ AC +1 (แก้ AC ในชีทเอง) · Resistance ต่อ Cold"
+  "notes": "Frosted Flesh: ไม่ใส่เกราะได้ AC +1 (เว็บและ Sheet คิดให้) · Resistance ต่อ Cold"
  },
  "Bard|Adventurers": {
   "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (ดูตัวเลือกในหนังสือและจดในชีทเอง)"
  },
  "Bard|Dirge Singer": {
-  "notes": "ถ้าถนัด History หรือ Performance อยู่แล้ว ได้ Expertise ในสกิลนั้นแทน (แก้ในชีทเอง)",
+  "dup": {
+   "skills": "expertise"
+  },
+  "notes": "ถ้าถนัด History หรือ Performance อยู่แล้ว ได้ Expertise ในสกิลนั้นแทน (เว็บใส่ให้)",
   "skills": {
    "choose": 0,
    "fixed": [
@@ -184,7 +197,10 @@
   ]
  },
  "Bard|Spirits": {
-  "notes": "ได้ Playing Cards 1 ชุด (ใส่ใน Inventory เอง) ใช้เป็น Spellcasting Focus ได้",
+  "items": [
+   "Playing Card Set"
+  ],
+  "notes": "ได้ Playing Cards 1 ชุด (เว็บใส่ใน Inventory ให้) ใช้เป็น Spellcasting Focus ได้",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -230,7 +246,10 @@
   }
  },
  "Cleric|Harvest": {
-  "notes": "ได้ Herbalism Kit 1 ชุด (ใส่ใน Inventory เอง)",
+  "items": [
+   "Herbalism Kit"
+  ],
+  "notes": "ได้ Herbalism Kit 1 ชุด (เว็บใส่ใน Inventory ให้)",
   "skills": {
    "choose": 1,
    "fixed": [],
@@ -329,7 +348,10 @@
   }
  },
  "Fighter|Arcane Archer": {
-  "notes": "Cantrip ใช้ Intelligence · ถ้าถนัด Arcana หรือ Nature อยู่แล้ว ได้สกิลอื่นจากลิสต์ Fighter แทน (แจ้ง DM) · เลือก Arcane Shot 2 อย่าง (จดในชีทเอง)",
+  "dup": {
+   "skills": "class"
+  },
+  "notes": "Cantrip ใช้ Intelligence · ถ้าถนัด Arcana หรือ Nature อยู่แล้ว ได้สกิลอื่นจากลิสต์ Fighter แทน (เลือกในเว็บ) · เลือก Arcane Shot 2 อย่าง",
   "skills": {
    "choose": 0,
    "fixed": [
@@ -395,7 +417,10 @@
   }
  },
  "Fighter|Living Crucible": {
-  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง) และได้ Expertise กับ Alchemist's Supplies · เลือก Compound 3 อย่างตอน L3",
+  "items": [
+   "Alchemist's Supplies"
+  ],
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (เว็บใส่ใน Inventory ให้) และได้ Expertise กับ Alchemist's Supplies · เลือก Compound 3 อย่างตอน L3",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -563,7 +588,10 @@
   }
  },
  "Ranger|Green Reaper": {
-  "notes": "ได้ Poisoner's Kit 1 ชุด (ใส่ใน Inventory เอง) และได้ Expertise กับ Poisoner's Kit",
+  "items": [
+   "Poisoner's Kit"
+  ],
+  "notes": "ได้ Poisoner's Kit 1 ชุด (เว็บใส่ใน Inventory ให้) และได้ Expertise กับ Poisoner's Kit",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -573,7 +601,10 @@
   }
  },
  "Ranger|Primordial Archer": {
-  "notes": "ได้ Herbalism Kit 1 ชุด (ใส่ใน Inventory เอง)",
+  "items": [
+   "Herbalism Kit"
+  ],
+  "notes": "ได้ Herbalism Kit 1 ชุด (เว็บใส่ใน Inventory ให้)",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -696,7 +727,7 @@
   "notes": "เลือก Affinity ในเว็บ: Good = Cure Wounds, Evil = Inflict Wounds, Law = Bless, Chaos = Bane, Neutrality = Protection from Evil and Good"
  },
  "Sorcerer|Frost": {
-  "notes": "Frozen Body: Max HP +3 ตอน L3 และ +1 ทุกเลเวล Sorcerer (L5 รวม +5 HP ต้องแก้ HP ในชีทเอง)"
+  "notes": "Frozen Body: Max HP +3 ตอน L3 และ +1 ทุกเลเวล Sorcerer (เว็บและ Sheet คิดให้)"
  },
  "Sorcerer|Haunted": {
   "notes": "Phantom Companion: ร่าย Find Familiar เป็น Magic action ฟรี (ร่าง Specter)"
@@ -818,7 +849,10 @@
   }
  },
  "Wizard|Philosopher": {
-  "notes": "ได้ Alchemist's Supplies 1 ชุด (ใส่ใน Inventory เอง ใช้เป็น Arcane Focus ได้) · Dissolution เป็น Cantrip จาก Crooked Moon",
+  "items": [
+   "Alchemist's Supplies"
+  ],
+  "notes": "ได้ Alchemist's Supplies 1 ชุด (เว็บใส่ใน Inventory ให้ ใช้เป็น Arcane Focus ได้) · Dissolution เป็น Cantrip จาก Crooked Moon",
   "tools": {
    "choose": 0,
    "fixed": [

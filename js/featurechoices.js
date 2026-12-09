@@ -23,6 +23,7 @@ export const FEATURE_CHOICES = [
   { id: 'swordsStyle', cls: 'Bard', sub: 'Swords', level: 3, feature: 'Fighting Style (College of Swords)', line: 'Fighting Style', options: ['Dueling', 'Two-Weapon Fighting'] },
   { id: 'bloodTies', cls: 'Sorcerer', sub: 'Wretched', level: 3, feature: 'Blood Ties', options: ['Fey', 'Fiend', 'Undead'] },
   { id: 'wretchedCurse', cls: 'Sorcerer', sub: 'Wretched', level: 3, feature: 'Wretched Curse', options: ['Hulking', 'Nocturnal', 'Plaguebearer'] },
+  { id: 'fracturedMask', cls: 'Barbarian', sub: 'Fractured', level: 3, feature: 'Mask of Civility', options: ["Artisan's Tools", 'Language'], note: 'แล้วเลือก Tool หรือภาษาด้านล่าง' },
   // these two pick which of the subclass's spell lists the character gets (the subclass's additionalSpells option)
   { id: 'divineAffinity', cls: 'Sorcerer', sub: 'Divine Soul', level: 3, feature: 'Divine Magic', line: 'Divine Affinity', options: ['Good', 'Evil', 'Law', 'Chaos', 'Neutrality'], spellOption: true },
   { id: 'genieKind', cls: 'Warlock', sub: 'Genie', level: 3, feature: "Genie's Vessel", line: 'Genie Kind', options: ['Dao', 'Djinni', 'Efreeti', 'Marid'], spellOption: true },

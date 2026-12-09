@@ -440,7 +440,16 @@ export function derive(db, st) {
   for (const row of out.levelRows) {
     const g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
     const nm = row.lv.subclass;
-    for (const s of g.skills?.fixed || []) addSkill(s, nm, `sub:${row.clsName}:fixed`);
+    // a fixed skill you already have: Expertise in it (Dirge Singer) or another skill instead (Arcane Archer)
+    let dups = 0;
+    for (const s0 of g.skills?.fixed || []) {
+      const s = skillName(s0);
+      if (skills[s]?.prof && g.dup?.skills === 'expertise') { subExp.push(s); continue; }
+      if (skills[s]?.prof && g.dup?.skills) { dups++; continue; }
+      addSkill(s, nm, `sub:${row.clsName}:fixed`);
+    }
+    out.subDup = out.subDup || {}; if (dups) out.subDup[row.index] = dups;
+    for (const s of (row.lv.subDupSkills || []).slice(0, dups)) addSkill(s, `${nm} (แทนที่มีอยู่แล้ว)`, `levels.${row.index}.subDupSkills`);
     for (const s of row.lv.subSkills || []) { addSkill(s, nm, `levels.${row.index}.subSkills`); if (g.skills?.expertise) subExp.push(s); }
     subExp.push(...(Array.isArray(g.expertise) ? g.expertise : g.expertise?.fixed || []), ...(row.lv.subExpertise || []));
   }
@@ -461,6 +470,13 @@ export function derive(db, st) {
   out.skills = skills;
   // tools, languages from other sources, Weapon Mastery, subclass armor/weapon proficiencies
   deriveProficiencies(db, st, out);
+  // items a subclass gives (owner's table: grants.items), for subclasses picked in this session (level-up: new levels only)
+  out.grantedItems = [];
+  for (const row of out.levelRows) {
+    const g = subclassGrants(db, row.clsName, row.lv.subclass);
+    if (!g?.items || (st.mode === 'levelup' && row.index < (st.lockedLevels || 0))) continue;
+    for (const n of g.items) out.grantedItems.push({ name: n, from: `${row.clsName} (${row.lv.subclass})` });
+  }
   deriveMastery(db, st, out);
 
   // AC (unarmored options; armor from equipment)
@@ -828,6 +844,7 @@ function validate(db, st, out) {
       if (c.type === 'bonusSkills' && (lv.bonusSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก ${c.feature} ไม่ครบ`);
       // "skill or language" subclasses: the language choice reports the shared count
       if (c.type === 'subSkills' && !c.orLanguage && (lv.subSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก Subclass ${c.sub} ไม่ครบ (${(lv.subSkills || []).length}/${c.count})`);
+      if (c.type === 'subDupSkills' && (lv.subDupSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Skill แทนตัวที่มีอยู่แล้ว (Subclass ${c.sub})`);
       if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
       if (c.type === 'featureChoice' && (lv.fc?.[c.def.id] || []).filter(Boolean).length < (c.def.count || 1)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.def.feature}`);
       if (c.type === 'featureChoice') { const p = (lv.fc?.[c.def.id] || []).filter(Boolean); if (new Set(p).size < p.length) I.push(`Level ${row.charLevel}: ${c.def.feature} เลือกซ้ำกัน ต้องเป็นคนละตัว`); }
@@ -934,6 +951,7 @@ export function levelChoices(db, st, d, row) {
     const from = sg.skills.from === 'any' || !sg.skills.from ? null : sg.skills.from === 'class' ? classSkillList(cls) : [].concat(sg.skills.from).map(skillName);
     ch.push({ type: 'subSkills', count: Math.max(0, sg.skills.choose - orLang), total: sg.skills.choose, from, expertise: !!sg.skills.expertise, orLanguage: !!sg.skills.orLanguage, sub: row.lv.subclass });
   }
+  if (d.subDup?.[row.index]) ch.push({ type: 'subDupSkills', count: d.subDup[row.index], from: classSkillList(cls), sub: row.lv.subclass });
   if (sg?.expertise?.choose) ch.push({ type: 'subExpertise', count: sg.expertise.choose, from: sg.expertise.from || null, sub: row.lv.subclass });
   return ch;
 }
@@ -1066,16 +1084,34 @@ function deriveProficiencies(db, st, out) {
   }
   // subclasses (owner's table): tools, languages, "a skill or a language" (Cavalier, Samurai), armor/weapon proficiencies
   for (const row of out.levelRows) {
-    const g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
+    let g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
     const label = `${row.clsName} (${row.lv.subclass})`; const place = { owner: 'sub', row: row.index };
     const pre = `sub:${row.clsName}`;
     if (g.tools) {
       const from = [].concat(g.tools.from || []);
       const opts = !from.length ? toolsOfType(db) : from.flatMap((x) => (GENERIC_TOOLS[String(x).toLowerCase()] ? toolsOfType(db, GENERIC_TOOLS[String(x).toLowerCase()]) : [toolName(db, x)]));
-      for (const name of g.tools.fixed || []) T.push({ name: toolName(db, name), from: label, ...place });
+      for (const name of g.tools.fixed || []) {
+        const tn = toolName(db, name);
+        // already proficient (Maverick: Tinker's Tools) -> another Artisan's Tools
+        if (g.dup?.tools && T.some((t) => t.name === tn)) { TC.push({ id: `${pre}|dup`, label, what: `Artisan's Tools อื่น (มี ${tn} อยู่แล้ว)`, count: 1, options: toolsOfType(db, 'AT').filter((x) => x !== tn), ...place }); continue; }
+        T.push({ name: tn, from: label, ...place });
+      }
       if (g.tools.choose) TC.push({ id: `${pre}|0`, label, what: !from.length ? 'Tool ใดก็ได้' : from.map((x) => TOOL_TYPES[GENERIC_TOOLS[String(x).toLowerCase()]] || x).join(' / '), count: g.tools.choose, options: [...new Set(opts)], ...place });
     }
-    if (g.languages) addLangs(pre, label, { fixed: (g.languages.fixed || []).map((x) => langName(db, x)), choose: g.languages.choose ? [{ count: g.languages.choose, options: g.languages.from || null, what: g.languages.from ? g.languages.from.join(' หรือ ') : 'ภาษาใดก็ได้' }] : [] }, place);
+    // a fixed language you already know (Giant) -> any other language
+    if (g.languages && g.dup?.languages) {
+      const known = new Set([...(st.languages || []), 'Common', ...L.map((x) => x.name)]);
+      const fx = (g.languages.fixed || []).map((x) => langName(db, x));
+      const have = fx.filter((n) => known.has(n));
+      g = { ...g, languages: { ...g.languages, fixed: fx.filter((n) => !known.has(n)), choose: (g.languages.choose || 0) + have.length, what: have.length ? `ภาษาอื่น (รู้ ${have.join(', ')} อยู่แล้ว)` : undefined } };
+    }
+    // Fractured, Mask of Civility: an Artisan's Tools or a language (feature choice decides which)
+    if (g.toolOrLanguage) {
+      const v = row.lv.fc?.fracturedMask?.[0];
+      if (v === "Artisan's Tools") TC.push({ id: `${pre}|mask`, label, what: "Artisan's Tools", count: 1, options: toolsOfType(db, 'AT'), ...place });
+      if (v === 'Language') addLangs(`${pre}|mask`, label, { fixed: [], choose: [{ count: 1, options: null, what: 'ภาษาใดก็ได้' }] }, place);
+    }
+    if (g.languages) addLangs(pre, label, { fixed: (g.languages.fixed || []).map((x) => langName(db, x)), choose: g.languages.choose ? [{ count: g.languages.choose, options: g.languages.from || null, what: g.languages.what || (g.languages.from ? g.languages.from.join(' หรือ ') : 'ภาษาใดก็ได้') }] : [] }, place);
     if (g.skills?.orLanguage) {
       const total = g.skills.choose || 1; const used = (row.lv.subSkills || []).length;
       LC.push({ id: `${pre}|or`, label, what: 'ภาษาใดก็ได้ (แทน Skill)', count: Math.max(0, total - used), options: allLangs, shared: { total, other: used, what: ' Skill หรือภาษา' }, ...place });

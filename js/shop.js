@@ -92,6 +92,7 @@ export function shopState(db, st, equip) {
   const items = base.items.map((x) => ({ ...x }));
   let cp = base.cp;
   const find = (n) => items.find((x) => norm(x.name) === norm(n));
+  for (const g of equip?.granted || []) if (!find(g.name)) items.push({ name: g.name, qty: 1, granted: true, from: g.from });
   for (const e of st.shop?.log || []) {
     if (e.act === 'buy') {
       cp -= e.cp * e.qty;
