@@ -702,7 +702,7 @@ function sheetForms(payload) {
   const { thread, postText, header, discord } = tallyInfo(payload);
   const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
-  const tplCopy = CONFIG.sheetCopy || '#', tplView = tplCopy.replace(/\/copy$/, '/edit');
+  const tplCopy = CONFIG.links?.sheetCopy || '#', tplView = tplCopy.replace(/\/copy$/, '/edit');
   let h = '';
   // ---- Tally (thread post): fill in before the sheet step, it posts by itself after ----
   if (CONFIG.discordPost && up) {
