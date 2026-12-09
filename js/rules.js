@@ -255,7 +255,9 @@ const PACT = { 1: [1, 1], 2: [2, 1], 3: [2, 2], 4: [2, 2], 5: [2, 3], 6: [2, 3],
 
 // ---------- additionalSpells (species, feats, subclasses) ----------
 // Returns the spell grants unlocked at `lvl`. Each grant: {id, fixed:[names], choose:[{filter,count}], prepared, label}
-export function grantsFrom(additionalSpells, lvl, idPrefix, optionName) {
+// lvl: character (or class) level for numeric keys. slotLvl: highest spell slot level the character has, for
+// "sN" keys ("when you have spell slots of level N": the Adept feats, Ashbound / Winter Initiate...).
+export function grantsFrom(additionalSpells, lvl, idPrefix, optionName, slotLvl = 0) {
   if (!additionalSpells?.length) return { options: [], grants: [] };
   const named = additionalSpells.filter((o) => o.name);
   const options = named.map((o) => o.name);
@@ -269,8 +271,9 @@ export function grantsFrom(additionalSpells, lvl, idPrefix, optionName) {
     for (const kind of ['known', 'prepared', 'innate', 'expanded']) {
       const block = opt[kind]; if (!block) continue;
       for (const [lk, val] of Object.entries(block)) {
-        const l = lk === '_' ? 1 : parseInt(lk, 10);
-        if (!(l <= lvl)) continue;
+        const sk = /^s(\d)$/.exec(lk);
+        const l = lk === '_' ? 1 : sk ? +sk[1] : parseInt(lk, 10);
+        if (sk ? !(l <= slotLvl) : !(l <= lvl)) continue;
         const items = [];
         const walk = (v) => {
           if (Array.isArray(v)) v.forEach(walk);
@@ -670,14 +673,15 @@ function deriveSpells(db, st, out) {
   // grants from species, feats, subclasses
   const grants = [];
   const charLvl = out.level || 1;
+  const slotLvl = Math.max(out.slots.reduce((m, n, i) => (n > 0 ? i + 1 : m), 0), out.pact?.level || 0);
   if (out.race?.additionalSpells) {
-    const r = grantsFrom(out.race.additionalSpells, charLvl, 'species', out.race._versionName || st.species.version || st.species.option);
+    const r = grantsFrom(out.race.additionalSpells, charLvl, 'species', out.race._versionName || st.species.version || st.species.option, slotLvl);
     r.grants.forEach((g) => grants.push({ ...g, owner: 'Species', label: out.race._camp?.display }));
     if (r.options.length > 1 && !r.grants.length) out.speciesSpellOptions = r.options;
   }
   for (const f of out.feats) {
     if (!f.data?.additionalSpells) continue;
-    const r = grantsFrom(f.data.additionalSpells, charLvl, `feat:${f.slot}`, f.choices?.spellOption || f.variant);
+    const r = grantsFrom(f.data.additionalSpells, charLvl, `feat:${f.slot}`, f.choices?.spellOption || f.variant, slotLvl);
     f.spellOptions = r.options.length > 1 ? r.options : null;
     f.spellAbilityChoices = featSpellAbilityChoices(f);
     r.grants.forEach((g) => grants.push({ ...g, owner: 'Feat', label: f.name, slot: f.slot, category: f.data.category }));
@@ -685,7 +689,7 @@ function deriveSpells(db, st, out) {
   for (const c of out.classOrder) {
     const sc = out.subclasses[c];
     if (!sc?.additionalSpells) continue;
-    const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c));
+    const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c), slotLvl);
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
   // picked options with their own spells (Pact of the Tome, Pact of the Chain, Armor of Shadows...):

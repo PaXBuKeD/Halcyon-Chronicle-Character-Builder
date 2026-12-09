@@ -76,7 +76,6 @@ export function buildSheetPayload(db, st, d, equip) {
     if (a?.mode === 'feat' && a.feat) lines.push(`Feat: ${sheetFeatName(db, lf || { ...a.feat, choices: a.featChoices })}`);
     for (const f of d.feats.filter((x) => x.optSheet && x.atLevel === row.charLevel)) lines.push(`Feat: ${sheetFeatName(db, f)}`);
   }
-  lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
   const others = d.optionals.flatMap((o) => o.chosen).filter((x) => !isFightingStyleOption(db, x));
   // one-off feature choices (Blessed Strikes, Land type, Hunter's Prey, Spell Mastery ...)
   for (const row of d.levelRows) {
@@ -85,8 +84,12 @@ export function buildSheetPayload(db, st, d, equip) {
   }
   // what a feat asks for (Infernal Pact: Fire Resistance, Maneuver: Trip Attack, Elemental Adept: Cold...)
   for (const f of d.feats) for (const c of featChoiceDefs(f.data, db)) for (const x of (f.choices?.x?.[c.id] || []).filter(Boolean)) others.push(c.line(x));
+  // a Fighting Style picked by a feature (College of Swords) belongs to the FEATS menu, not OTHER OPTIONS
+  for (const l of others.filter((x) => /^Fighting Style: /.test(x))) if (!lines.includes(l)) lines.push(l);
+  others.splice(0, others.length, ...others.filter((x) => !/^Fighting Style: /.test(x)));
   // Druid Wild Shape known forms: one line each in OTHER OPTIONS AND FEATURES ("Wild Shape: Wolf", note = stat block)
   if (d.wildShape) others.push(...d.wildShape.chosen.map((n) => `Wild Shape: ${n}`));
+  lines.slice(0, 10).forEach((l, i) => { v[`AC${60 + i}`] = l; });
   others.slice(0, 14).forEach((l, i) => { v[`AC${71 + i}`] = l; });
 
   // languages: Sheet v3 R45 is a plain "Common"; the web writes every other language from R46 down to R56

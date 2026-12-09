@@ -103,8 +103,10 @@ export function featChoiceDefs(fd, db) {
     const opts = (db.campaign?.otherOptions || []).filter((o) => (o.featureType || []).some((t) => (p.featureType || []).includes(t)));
     out.push({ id: `opt:${p.name}`, label: p.name, count: n, options: opts.map((o) => o.sheet), line: (v) => v });
   }
-  // one of the feat's versions (Strike of the Giants)
-  if (fd._versions?.length) {
+  // one of the feat's versions (Strike of the Giants). Versions that are spell lists (Magic Initiate)
+  // are already picked with the feat's spell list (variant / spellOption), so they are not asked again.
+  const namedSpells = (fd.additionalSpells || []).filter((a) => a.name).length > 1;
+  if (fd._versions?.length && !namedSpells) {
     const names = fd._versions.map((v) => String(v.name || '').split(';').pop().trim()).filter(Boolean);
     if (names.length > 1) out.push({ id: 'version', label: 'แบบ', count: 1, options: names, line: (v) => `${fd.name}: ${v}` });
   }
