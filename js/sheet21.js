@@ -56,6 +56,9 @@ export function build21Payload(db, st, d, equip) {
   v.AR61 = [...inv].filter(Boolean).map((x) => `invocation: ${x}`).join(' ');
   v.AR62 = [...fs].filter(Boolean).map((x) => `fighting style: ${x}`).join(' ');
 
+  // how many languages the web gave (R45 Common + R46:R56): the sheet's "SELECT n MORE / TOO MANY" hint (R57) counts against it
+  v.AS57 = 1 + [...Array(11).keys()].filter((i) => v[`R${46 + i}`]).length;
+
   for (const k of Object.keys(v)) if (FORMULA_CELLS.test(k)) delete v[k];
 
   const issues = [];

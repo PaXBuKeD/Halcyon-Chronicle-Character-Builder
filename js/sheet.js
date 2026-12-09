@@ -340,7 +340,14 @@ export function featureNotes(db, st, d) {
     }
   }
   for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name) add(e.name, e.entries, d.race._camp?.display);
-  for (const f of d.feats) if (f.data) { const sa = featSpellAbility(f); add(f.data.name, f.data.entries, sa ? `Feat · ร่าย Spell ด้วย ${ABIL_FULL[sa]}` : 'Feat'); }
+  // the spell list picked for the feat (Magic Initiate (Wizard)); Magic Connoisseur uses Magic Initiate's list
+  const CLS = /^(artificer|bard|cleric|druid|paladin|ranger|sorcerer|warlock|wizard)$/i;
+  const mi = d.feats.find((x) => /^magic initiate$/i.test(x.name));
+  const listOf = (f) => { const v = String(f.variant || f.choices?.spellOption || (/^magic connoisseur$/i.test(f.name) ? mi?.variant || mi?.choices?.spellOption : '') || ''); return CLS.test(v) ? v[0].toUpperCase() + v.slice(1).toLowerCase() : ''; };
+  for (const f of d.feats) if (f.data) {
+    const sa = featSpellAbility(f); const list = listOf(f);
+    add(f.data.name, f.data.entries, ['Feat', list && `รายการ Spell: ${list}`, sa && `ร่าย Spell ด้วย ${ABIL_FULL[sa]}`].filter(Boolean).join(' · '));
+  }
   for (const o of d.optionals) for (const sheetName of o.chosen) {
     const opt = db.campaign.otherOptions.find((x) => x.sheet === sheetName);
     let of = opt && db.optionalfeatures.find((x) => x.name === opt.name && x.source === opt.source);
