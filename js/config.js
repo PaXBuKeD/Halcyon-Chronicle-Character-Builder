@@ -41,7 +41,7 @@ export const CONFIG = {
   // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
   webAppUrl: 'https://script.google.com/macros/s/AKfycbz7YeAztfm6prTrewOHy0kOrEN0nXsIH7GIm_ASW64qW-umbd3Hj2Sbt3zpp3FsIMBStA/exec',
   // Notion lore (Background, Species): the second Apps Script deployment, Execute as "Me", access "Anyone" (README)
-  loreUrl: 'https://script.google.com/macros/s/AKfycbxJ8iGd_2ByWqwcYHEXDr_Gmoh9FaYu_vP2XaYJMBk9cg4AlFE7Ou5lDq10mxglg8WdDw/exec',
+  loreUrl: 'https://script.google.com/macros/s/AKfycbwgKCoTOLM0uMPMOIidulWjjvSHa-_7IJWeIusrGWns6n8mUkUIlgmcH9EcYb2uBMoL0w/exec',
   cacheDays: 7,
   maxLevel: 20,
   // ตัวใหม่สร้างได้ถึง Level นี้ (R01: เริ่มที่ Level 1 หรือ 5) Level ต่อจากนั้นใช้โหมดอัปเลเวล
