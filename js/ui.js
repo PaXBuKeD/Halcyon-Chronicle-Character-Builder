@@ -694,20 +694,22 @@ function sheetForms(payload) {
   const sid = sheetIdOf(st.sheet?.url) || st.sheet?.id || '';
   // the card's picture changes only when a link is put in for this post; otherwise the card keeps its picture
   const header = headerEmbed({ ...(payload.cells?.['v2.1'] || {}), C176: st.cardImg || '', I176: '' }, sid);
-  const discord = postText && THREAD_RE.test(thread) ? { thread, text: postText, header } : null;
-  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
+  const canPost = !!(postText && THREAD_RE.test(thread) && CONFIG.loreUrl);
+  // the sheet script only writes the sheet; every Tally post goes through the DM project (CONFIG.loreUrl), where the webhook lives
+  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
   const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
   let h = '';
   // ---- Tally (thread post) ----
+  let tally = '';
   if (CONFIG.discordPost && up) {
-    h += `<div class="card"><h3>📣 โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
-    if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
-    h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
-    h += postText
+    tally += `<div class="card"><h3>📣 โพสต์ลง thread ของตัวละคร (Tally)</h3><label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
+    if (thread && !THREAD_RE.test(thread)) tally += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
+    tally += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
+    tally += postText
       ? `<details><summary>ดูข้อความที่ Tally จะโพสต์</summary><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}</details>
-        <p class="muted">${discord ? 'Tally จะโพสต์ให้ตอนทำวิธี A หรือกดปุ่มโพสต์ในวิธี B ด้านล่าง' : 'ใส่ลิงก์ thread แล้ว Tally จะโพสต์ให้'}</p>`
+        ${canPost ? `<p><b>ลง Sheet เสร็จแล้ว (วิธี A หรือ B ด้านบน) ค่อยกดปุ่มนี้</b></p><form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button class="primary" type="submit">📣 ให้ Tally โพสต์ลง thread</button></form><p class="muted">Tally โพสต์ข้อความนี้และอัปเดตการ์ดหัวโพสต์ กดครั้งเดียวพอ (กดซ้ำจะโพสต์ซ้ำ)</p>` : '<p class="muted">ใส่ลิงก์ thread แล้วจะมีปุ่มให้ Tally โพสต์</p>'}`
       : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
-    h += '</div>';
+    tally += '</div>';
   }
   h += `<h3>เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)</h3><div class="ways">`;
   // ---- A: the web writes the sheet ----
@@ -729,9 +731,8 @@ function sheetForms(payload) {
       <li>${up ? 'เปิด Sheet ของตัวละคร' : `ทำสำเนา Sheet ต้นฉบับ: <a href="${esc(CONFIG.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet</a>`}</li>
       <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
       <li>ใน Sheet กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ที่เพิ่งดาวน์โหลด รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้ ถ้าไม่เห็นเมนู Halcyon ให้รีเฟรช Sheet)</span></li>
-      ${up && discord && CONFIG.loreUrl ? `<li>ให้ Tally โพสต์: <form class="inline" method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form></li>` : ''}
     </ol></div></div>`;
-  return h;
+  return h + tally;
 }
 
 // ---------- shop (R04) ----------
@@ -757,7 +758,7 @@ function shopPanel(d) {
   if (text) {
     h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
     if (CONFIG.webAppUrl && CONFIG.discordPost) {
-      h += `<p class="muted">Tally จะโพสต์สรุปนี้ลง thread ของตัวละครให้เอง ตอนกดอัปเดต/สร้าง Sheet ในแท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'} (ใส่ลิงก์ thread ที่แท็บนั้น)</p>`;
+      h += `<p class="muted">Tally โพสต์สรุปนี้ลง thread ให้ได้: ไปที่แท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'} ใส่ลิงก์ thread แล้วกด "📣 ให้ Tally โพสต์ลง thread" หลังลง Sheet เสร็จ</p>`;
     }
     h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนกด${st.mode === 'levelup' ? ' "อัปเดต Sheet เดิม"' : 'สร้าง Sheet'}</p></section>`;
   }
