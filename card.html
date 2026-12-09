@@ -27,13 +27,13 @@
   <div class="dmrow"><button class="primary" id="go">อ่าน Sheet</button> <span id="st" class="muted"></span></div>
   <div id="prev"></div>
   <form id="cardForm" method="post" target="_blank" accept-charset="UTF-8">
-    <input type="hidden" name="action" value="card"><input type="hidden" name="thread"><input type="hidden" name="header">
+    <input type="hidden" name="action" value="card"><input type="hidden" name="thread"><input type="hidden" name="header"><input type="hidden" name="cardLink">
     <button class="primary" id="send" type="submit" disabled>🦅 ให้ Tally อัปเดตการ์ด</button>
   </form>
 </div>
 <script type="module">
 import { CONFIG } from './js/config.js';
-import { cardHeader, sheetIdOfLink, threadIdOfLink, readCardCells } from './js/card.js';
+import { cardHeader, cardLinkOf, sheetIdOfLink, threadIdOfLink, readCardCells } from './js/card.js';
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
 // from the link on the card: ?t=<thread id>&s=<sheet id>
@@ -46,10 +46,11 @@ function fill() {
   if (!last) return;
   const img = $('#img').value.trim();
   const tid = threadIdOfLink($('#thread').value);
-  const h = cardHeader(last.v, last.id, { img, cardPage: new URL('card.html', location.href).href, threadId: tid });
+  const h = cardHeader(last.v, last.id, { img });
   $('#cardForm').setAttribute('action', CONFIG.loreUrl);
   $('#cardForm').querySelector('[name=thread]').value = $('#thread').value.trim();
   $('#cardForm').querySelector('[name=header]').value = JSON.stringify(h);
+  $('#cardForm').querySelector('[name=cardLink]').value = cardLinkOf(new URL('card.html', location.href).href, last.id, tid);
   $('#prev').innerHTML = `<div class="cardprev"><b>${esc(h.title)}</b><br>${h.fields.map((f) => `<span class="muted">${esc(f.name)}:</span> ${esc(f.value)}`).join('<br>')}${h.image ? `<img src="${esc(h.image.url)}" alt="">` : '<p class="muted">ไม่มีลิงก์ภาพ: การ์ดจะใช้ภาพเดิม</p>'}</div>`;
   $('#send').disabled = !(CONFIG.loreUrl && tid);
   if (!tid) $('#st').textContent = 'ใส่ลิงก์ thread ให้ถูกต้องก่อน';

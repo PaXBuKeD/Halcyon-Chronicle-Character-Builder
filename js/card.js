@@ -1,8 +1,6 @@
 // Character card refresh (card.html): reads the card cells from the character's Sheet and builds the card for Tally.
 import { headerEmbed } from './header.js';
 
-// the card field with the player's "update the card from the Sheet" link (same name in the DM script: CARD_FIELD)
-export const CARD_FIELD = 'การ์ดตัวละคร';
 export const CARD_KEYS = ['C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5', 'F148', 'I148', 'L148', 'F150', 'I150', 'L150', 'C176', 'I176'];
 export const sheetIdOfLink = (u) => (String(u || '').match(/\/d\/([\w-]{20,})/) || String(u || '').trim().match(/^([\w-]{30,})$/) || [])[1] || '';
 export const threadIdOfLink = (u) => (String(u || '').match(/discord(?:app)?\.com\/channels\/[@\w]+\/(\d{17,20})/) || String(u || '').trim().match(/^(\d{17,20})$/) || [])[1] || '';
@@ -20,9 +18,7 @@ export async function readCardCells(id, fetcher = fetch) {
   return Object.fromEntries(CARD_KEYS.map((k, i) => [k, vals[i]]));
 }
 
-// the card from the Sheet; a picture link typed on the page wins over the Sheet's; the card keeps its link to this page
-export function cardHeader(v, sheetId, { img = '', cardPage = '', threadId = '' } = {}) {
-  const e = headerEmbed(img ? { ...v, C176: img } : v, sheetId);
-  if (cardPage && threadId) e.fields.push({ name: CARD_FIELD, value: `[อัปเดตการ์ดจาก Sheet](${cardPage}?s=${sheetId}&t=${threadId})`, inline: false });
-  return e;
-}
+// the card from the Sheet; a picture link typed on the page wins over the Sheet's
+export const cardHeader = (v, sheetId, { img = '' } = {}) => headerEmbed(img ? { ...v, C176: img } : v, sheetId);
+// link back to this page; Tally puts it in the post's text (not on the card) so editing it never touches the picture
+export const cardLinkOf = (cardPage, sheetId, threadId) => (cardPage && sheetId && threadId ? `${cardPage}?s=${sheetId}&t=${threadId}` : '');
