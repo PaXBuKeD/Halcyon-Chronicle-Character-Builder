@@ -175,7 +175,6 @@ function landing() {
     </div>
     ${CONFIG.levelup === false ? `<div class="choice"><h3>📄 ตัวละครที่มี Sheet แล้ว</h3>
       <p>ระหว่างเล่น แก้ใน Google Sheet ของตัวละครเอง (เตรียม Spell, ของ, เงิน, Wild Shape) แล้วพิมพ์ <code>!update</code> ใน Discord ให้ Avrae อ่าน Sheet ใหม่</p>
-      <p>การ์ดตัวละครใน forum: กดลิงก์ <b>🖼️ อัปเดตการ์ดจาก Sheet</b> ในโพสต์ของตัวละคร</p>
       <p class="muted">เว็บนี้ใช้สร้างตัวละครใหม่อย่างเดียว</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
