@@ -36,6 +36,8 @@ export const CONFIG = {
   sheetWrite: false,
   // '2.1': character creation goes onto a copy of the campaign GSheet 2.1 (player copies it, imports the .json by its menu)
   sheetMode: '2.1',
+  // false: the web only builds new characters (no level-up / shop-after-play mode); players edit their Sheet during play
+  levelup: false,
   links: {
     sheet21Copy: 'https://docs.google.com/spreadsheets/d/1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s/copy',
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',

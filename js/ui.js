@@ -52,8 +52,11 @@ function importFromHash() {
   const name = o.state.name || 'ตัวละคร';
   const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
   if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
-    atHome = false; setOldSheet(false); st = migrate(o.state); st.sheet = o.sheet || null; st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
-    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup';
+    atHome = false; setOldSheet(false); st = migrate(o.state); st.sheet = o.sheet || null;
+    // level-up is off: the character opens as a build (e.g. to move an old sheet onto the 2.1 sheet)
+    if (CONFIG.levelup === false) { st.mode = 'create'; delete st.lockedLevels; save(); tab = 'basics'; } else {
+    st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
+    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup'; }
   }
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
@@ -164,13 +167,16 @@ function landing() {
   const cur = has ? `${esc(st.name || 'ไม่มีชื่อ')} · Level ${st.levels.length}` : '';
   return `<section class="landing"><h2>จะทำอะไร</h2><div class="choices">
     <div class="choice"><h3>🆕 สร้างตัวละครใหม่</h3>
-      <p>ทำทีละขั้น: Ability → Species → Background → Class → อุปกรณ์และร้านค้า → ตัวตน → สร้าง Sheet</p>
+      <p>ทำทีละขั้น: Ability → Species → Background → Class → อุปกรณ์และร้านค้า → ตัวตน → ลง Google Sheet</p>
       <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
       ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
-      ${has && st.mode !== 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
+      ${has && (st.mode !== 'levelup' || CONFIG.levelup === false) ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
       <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
     </div>
-    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
+    ${CONFIG.levelup === false ? `<div class="choice"><h3>📄 ตัวละครที่มี Sheet แล้ว</h3>
+      <p>ระหว่างเล่น แก้ใน Google Sheet ของตัวละครเอง (เตรียม Spell, ของ, เงิน, Wild Shape) แล้วพิมพ์ <code>!update</code> ใน Discord ให้ Avrae อ่าน Sheet ใหม่</p>
+      <p>การ์ดตัวละครใน forum: กดลิงก์ <b>🖼️ อัปเดตการ์ดจาก Sheet</b> ในโพสต์ของตัวละคร</p>
+      <p class="muted">เว็บนี้ใช้สร้างตัวละครใหม่อย่างเดียว</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
       <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
@@ -186,7 +192,7 @@ function landing() {
         <button class="primary" data-action="pasteOld">📥 เปิดตัวละครจากโค้ด</button></li></ol>
         <p class="muted">อัปเลเวลได้ตามปกติ เว็บจะบอกวิธีลงตัวละครใน Sheet ใหม่ตอนขั้นอัปเดต Sheet</p></details></li></ol>
       ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
-    </div></div></section>`;
+    </div>`}</div></section>`;
 }
 // Druid: Wild Shape known forms (shown under the level cards in both modes)
 function wildShapeCard(d) {
@@ -468,7 +474,7 @@ function profUI(d, filter) {
 // ---------- 4. levels ----------
 function levels(d) {
   const max = CONFIG.createMaxLevel || 5;
-  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max} (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)</p>`;
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}${CONFIG.levelup === false ? '' : ' (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)'}</p>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
@@ -708,7 +714,7 @@ function exportPanel(d) {
     <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
-    <p class="muted">ไฟล์เดียวใช้ได้ทั้งสองที่: นำเข้า Sheet (วิธี B) และเปิดกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
+    <p class="muted">ไฟล์เดียวใช้ได้ทั้งสองที่: นำเข้า Sheet และเปิดกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
     ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
     ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}</section>`;
 }
@@ -818,10 +824,10 @@ function shopPanel(d) {
   const text = shopSummary(st, S);
   if (text) {
     h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
-    if (CONFIG.webAppUrl && CONFIG.discordPost) {
+    if (CONFIG.webAppUrl && CONFIG.discordPost && CONFIG.levelup !== false) {
       h += `<p class="muted">Tally จะโพสต์สรุปนี้ลง thread ให้เองหลังลง Sheet: ใส่ลิงก์ thread ที่แท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'}</p>`;
     }
-    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนกด${st.mode === 'levelup' ? ' "อัปเดต Sheet เดิม"' : 'สร้าง Sheet'}</p></section>`;
+    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ${use21() ? 'ตอนนำเข้าไฟล์ตัวละครใน Sheet' : st.mode === 'levelup' ? 'ตอนกด "อัปเดต Sheet เดิม"' : 'ตอนกดสร้าง Sheet'}</p></section>`;
   }
   return h;
 }
@@ -1137,7 +1143,7 @@ function onClick(ev) {
     if ((st.levels.length || st.name) && !confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างในเบราว์เซอร์นี้จะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) return;
     st = R.newCharacter(); st.mode = 'create'; atHome = false; save(); tab = 'basics'; render(); return;
   }
-  if (a === 'continueCreate') { atHome = false; tab = 'basics'; update((s) => { s.mode = 'create'; }); return; }
+  if (a === 'continueCreate') { atHome = false; tab = 'basics'; update((s) => { s.mode = 'create'; if (CONFIG.levelup === false) delete s.lockedLevels; }); return; }
   if (a === 'continueLevelup') { atHome = false; tab = 'levelup'; update((s) => { s.mode = 'levelup'; }); return; }
   if (a === 'pickWildShape') {
     const ws = lastD.wildShape; if (!ws) return;
