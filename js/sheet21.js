@@ -4,7 +4,7 @@
 // Cells a formula sits in are never written (the sheet's import menu also skips them).
 import { buildSheetPayload, featureNotes } from './sheet.js';
 import { START5 } from './magicitems.js';
-import { featureGroups, layoutFeatures } from './sheetv4.js';
+import { featureGroups, layoutFeatures, defenses } from './sheetv4.js';
 
 
 // v2.1 cells the template has formulas in (the web must not write them)
@@ -61,12 +61,19 @@ export function build21Payload(db, st, d, equip) {
 
   for (const k of Object.keys(v)) if (FORMULA_CELLS.test(k)) delete v[k];
 
+  // resistances / immunities / vulnerabilities from species and feats (Infernal Pact: fire): the sheet's Additional!T69/AB69/AI69
+  // read them from text in Additional!AR80 (added into its AR79 list)
+  const def = defenses(db, st, d);
+  const add = { ...p.cells.Additional };
+  const dtext = [...def.resist.map((x) => `resistance to ${x.toLowerCase()} damage`), ...def.immune.map((x) => `immunity to ${x.toLowerCase()} damage`), ...def.vuln.map((x) => `vulnerability to ${x.toLowerCase()} damage`)];
+  if (dtext.length) add.AR80 = dtext.join('~');
+
   const issues = [];
   if (lay.overflow.length) issues.push(`Feature เกินช่องในชีท: ${lay.overflow.join(', ')}`);
   if (cfg.C21) issues.push(`Hulking: Sheet ไม่บวก Max HP +${cfg.C21} ให้ (แจ้ง DM)`);
   return {
     ...p, sheet: '2.1', featureNotes: {},
-    cells: { 'v2.1': v, Additional: p.cells.Additional, Inventory: p.cells.Inventory },
+    cells: { 'v2.1': v, Additional: add, Inventory: p.cells.Inventory },
     notes: { 'v2.1': notes, Additional: p.notes.Additional, Inventory: invNotes },
     styles: { 'v2.1': styles, Additional: p.styles.Additional },
     overflow: [], issues21: issues,
