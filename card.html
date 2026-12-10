@@ -21,8 +21,8 @@
   <p class="muted">อ่านข้อมูลจาก Google Sheet ของตัวละคร แล้วให้ Tally แก้การ์ดบนหัวโพสต์ของตัวละครใน Discord ให้ตรงกับ Sheet (ไม่โพสต์ข้อความอื่น)</p>
   <div id="links">
     <label>ลิงก์ thread ของตัวละครใน Discord <span class="muted">(คลิกขวาที่โพสต์ → Copy Link หรือใส่เลข ID ของ thread)</span><input id="thread" placeholder="https://discord.com/channels/..."></label>
-    <label>ลิงก์ Google Sheet ของตัวละคร <span class="muted">(แชร์แบบ Anyone with the link)</span><input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
-  </div>
+      </div>
+  <label>ลิงก์ Google Sheet ของตัวละคร <span class="muted">(แชร์แบบ Anyone with the link · ย้ายไปใช้ Sheet ใหม่: วางลิงก์ Sheet ใหม่แทนแล้วกด "อ่าน Sheet" ลิงก์บนโพสต์จะเปลี่ยนตามให้)</span><input id="sheet" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
   <label>ลิงก์ภาพตัวละคร <span class="muted">(ไม่บังคับ: ใช้เมื่อภาพจาก Sheet ไม่ขึ้น ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB · เว้นว่าง = ใช้ภาพใน Sheet ถ้าไม่มี ใช้ภาพเดิมบนการ์ด)</span><input id="img" placeholder="https://i.imgur.com/....png"></label>
   <div class="dmrow"><button class="primary" id="go">อ่าน Sheet</button> <span id="st" class="muted"></span></div>
   <div id="prev"></div>
@@ -68,6 +68,7 @@ $('#go').onclick = async () => {
   }
 };
 $('#img').oninput = fill; $('#thread').oninput = fill;
+$('#sheet').oninput = () => { last = null; $('#send').disabled = true; $('#st').textContent = 'กด "อ่าน Sheet" เพื่ออ่าน Sheet ใหม่'; };
 if (q.get('s')) $('#go').click();
 </script>
 </body>
