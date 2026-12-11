@@ -692,6 +692,13 @@ function deriveSpells(db, st, out) {
     const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c), slotLvl);
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
+  // class features that always prepare a spell (2024: Ranger Favored Enemy → Hunter's Mark, Paladin's Smite → Divine Smite, Faithful Steed → Find Steed)
+  for (const c of out.classOrder) {
+    const cl = getClass(db, c);
+    if (!cl?.additionalSpells) continue;
+    const r = grantsFrom(cl.additionalSpells, out.classLevels[c], `cls:${c}`, null, slotLvl);
+    r.grants.forEach((g) => grants.push({ ...g, owner: c, label: c }));
+  }
   // picked options with their own spells (Pact of the Tome, Pact of the Chain, Armor of Shadows...):
   // owner = the class, shown in the level card where the option was picked (row)
   for (const row of out.levelRows) for (const picks of Object.values(row.lv.options || {})) for (const sheet of picks || []) {
