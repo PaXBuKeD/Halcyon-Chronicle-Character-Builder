@@ -69,7 +69,8 @@ function kenseiWeapons(db) {
   const prop = (x) => (x.property || []).map((p) => String(typeof p === 'string' ? p : p.uid || '').split('|')[0]);
   const out = new Set();
   for (const x of db.items || []) {
-    if (!['simple', 'martial'].includes(x.weaponCategory) || (x.rarity && x.rarity !== 'none') || x.age || /\+\d/.test(x.name)) continue;
+    // PHB'24 weapons only: firearms from the DMG or partner books (Valda's Assault Rifle...) carry special rules
+    if (x.source !== 'XPHB' || x.firearm || !['simple', 'martial'].includes(x.weaponCategory) || (x.rarity && x.rarity !== 'none') || x.age || /\+\d/.test(x.name)) continue;
     const p = prop(x); if ((p.includes('H') && x.name !== 'Longbow') || p.includes('S')) continue;
     out.add(x.name);
   }

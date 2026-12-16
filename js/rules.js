@@ -864,6 +864,11 @@ function validate(db, st, out) {
       if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
       if (c.type === 'featureChoice' && (lv.fc?.[c.def.id] || []).filter(Boolean).length < (c.def.count || 1)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.def.feature}`);
       if (c.type === 'featureChoice') { const p = (lv.fc?.[c.def.id] || []).filter(Boolean); if (new Set(p).size < p.length) I.push(`Level ${row.charLevel}: ${c.def.feature} เลือกซ้ำกัน ต้องเป็นคนละตัว`); }
+      // the same feature picked again at a later level (Kensei Weapons at 3/6/11/17)
+      if (c.type === 'featureChoice' && c.def.line) {
+        const before = out.levelRows.filter((r) => r.index < row.index && r.clsName === row.clsName).flatMap((r) => Object.entries(r.lv.fc || {}).filter(([k]) => k !== c.def.id && k.replace(/\d+$/, '') === c.def.id.replace(/\d+$/, '')).flatMap(([, v]) => v || []));
+        for (const x of (lv.fc?.[c.def.id] || []).filter(Boolean)) if (before.includes(x)) I.push(`Level ${row.charLevel}: ${c.def.line} ${x} เลือกไปแล้วใน Level ก่อน ให้เลือกตัวอื่น`);
+      }
     }
     if (row.classLevel === subclassLevel(row.cls) && !lv.subclass) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Subclass ของ ${row.clsName}`);
     if (isBoonLevel(row.cls, row.classLevel)) { if (!(lv.asi?.mode === 'feat' && lv.asi.feat)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Epic Boon (หรือ Feat อื่น)`); }

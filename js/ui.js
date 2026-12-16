@@ -519,7 +519,11 @@ function choiceUI(d, row, c, p) {
   switch (c.type) {
     case 'skills': return skillPicker(`${p}.skills`, c.count, c.from?.map(R.skillName), `Skill จาก ${lv.cls}`);
     case 'featureChoice': {
-      const def = c.def; const opts = choiceOptions(def, d, db); const cur = lv.fc?.[def.id] || [];
+      const def = c.def; const cur = lv.fc?.[def.id] || [];
+      // a pick made for the same feature at an earlier level (Kensei Weapons) is not offered again
+      const stem = def.id.replace(/\d+$/, '');
+      const earlier = def.line ? d.levelRows.filter((r) => r.index < row.index && r.clsName === row.clsName).flatMap((r) => Object.entries(r.lv.fc || {}).filter(([k]) => k !== def.id && k.replace(/\d+$/, '') === stem).flatMap(([, v]) => v || [])) : [];
+      const opts = choiceOptions(def, d, db).map((o) => o.filter((x) => !earlier.includes(x) || cur.includes(x)));
       return `<div class="pick"><b>${esc(def.feature)}</b> ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
     }
     case 'order': return `<div class="pick"><b>${c.name}</b> ${sel(`${p}.order`, c.options, lv.order)} <span class="muted">${c.cantripBonus} ได้ Cantrip เพิ่ม 1</span></div>`;

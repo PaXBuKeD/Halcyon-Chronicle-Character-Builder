@@ -70,7 +70,7 @@ export function build21Payload(db, st, d, equip) {
 
   const issues = [];
   if (lay.overflow.length) issues.push(`Feature เกินช่องในชีท: ${lay.overflow.join(', ')}`);
-  if (cfg.C21) issues.push(`Hulking: Sheet ไม่บวก Max HP +${cfg.C21} ให้ (แจ้ง DM)`);
+  // Hulking: the 2.1 template's Max HP (U16) adds it from the feature line "Wretched Curse: Hulking"
   return {
     ...p, sheet: '2.1', featureNotes: {},
     cells: { 'v2.1': v, Additional: add, Inventory: p.cells.Inventory },
