@@ -6,7 +6,7 @@
 //   Calc L1 AC without armor or shield, L2 AC bonus, L3 AC without armor with a shield
 //   Calc N12:N42 base values (initiative, saves, skills) the v2.1 formulas add the worn items to
 // Cells Avrae reads: see claude/sheet_v4_spec.md (from Avrae's cogs5e/sheets/gsheet.py).
-import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass, skillExtra } from './rules.js';
 import { norm } from './data.js';
 import { buildSheetPayload, featureNotes } from './sheet.js';
 import { choicesAt, lineOf } from './featurechoices.js';
@@ -236,7 +236,7 @@ export function buildV4Payload(db, st, d, equip) {
   }
   SKILLS.forEach((s, i) => {
     const x = d.skills[s.name];
-    calc[`N${25 + i}`] = ab[s.ab].mod + (x?.exp ? 2 * pb : x?.prof ? pb : joat ? Math.floor(pb / 2) : 0);
+    calc[`N${25 + i}`] = ab[s.ab].mod + (x?.exp ? 2 * pb : x?.prof ? pb : joat ? Math.floor(pb / 2) : 0) + skillExtra(d, s.name);
   });
   // initiative
   const alert = d.feats.some((f) => norm(f.name) === 'alert');

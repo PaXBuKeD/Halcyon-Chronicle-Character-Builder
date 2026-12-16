@@ -200,7 +200,11 @@ export function classFeaturesAt(db, cls, lvl) {
   for (const ref of cls.classFeatures || []) {
     const s = typeof ref === 'string' ? ref : ref.classFeature;
     const l = +s.split('|')[3];
-    if (l === lvl) out.push({ ref: s, gainSubclass: !!ref.gainSubclassFeature, data: db.getClassFeature(s) });
+    if (l !== lvl) continue;
+    const data = db.getClassFeature(s);
+    // optional replacements from another book (World of Warcraft: Totems, Pet Specialization) are not taken by default
+    if (data?.isClassFeatureVariant) continue;
+    out.push({ ref: s, gainSubclass: !!ref.gainSubclassFeature, data });
   }
   return out;
 }
@@ -414,7 +418,8 @@ export function derive(db, st) {
     addProf(i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained);
     if (i === 0) return;
     // the sheet reads armor/weapon proficiencies from the first class only: tell the player what to add by hand
-    const gained = [...armor, ...weapons].filter((x) => x && !before.has(x));
+    const PRETTY = { light: 'Light Armor', medium: 'Medium Armor', heavy: 'Heavy Armor', shield: 'Shields', simple: 'Simple Weapons', martial: 'Martial Weapons' };
+    const gained = [...armor, ...weapons].filter((x) => x && !before.has(x)).map((x) => PRETTY[String(x).toLowerCase()] || x);
     if (gained.length) {
       out.multiclassProfs.push({ cls: c, items: gained });
       out.warnings.push(`Multiclass ${c} ได้ proficiency ${gained.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
@@ -1232,6 +1237,18 @@ export function masteryLine(db, d) {
 // Spells a feature always gives (always prepared), by name -> where from.
 // same: the class's own always-prepared spells (preparing them again for that class only wastes a slot: the picker blocks them);
 // other: always-prepared or innate leveled spells from feats, species, options or another class (allowed, the picker says so).
+// Skill check bonuses from a class feature (not proficiency): 2024 Druid Primal Order: Magician (Arcana, Nature)
+// and Cleric Divine Order: Thaumaturge (Arcana, Religion) add the Wisdom modifier, minimum +1.
+export function skillExtra(d, name) {
+  let b = 0;
+  for (const row of d.levelRows) {
+    if (row.classLevel !== 1) continue;
+    const o = row.lv.order;
+    if ((row.clsName === 'Druid' && o === 'Magician' && (name === 'Arcana' || name === 'Nature'))
+      || (row.clsName === 'Cleric' && o === 'Thaumaturge' && (name === 'Arcana' || name === 'Religion'))) b += Math.max(1, d.ab.wis.mod);
+  }
+  return b;
+}
 export function alwaysPrepared(db, d, cls) {
   const same = new Map(); const other = new Map();
   for (const g of d.grants) {

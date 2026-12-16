@@ -222,8 +222,8 @@ function levelupPanel(d) {
 function sidebar(d) {
   const ab = R.ABIL.map((a) => `<div class="abil"><b>${R.ABIL_SHORT[a]}</b><span class="big">${d.ab[a].total}</span><span>${R.fmt(d.ab[a].mod)}</span>${d.saves.has(a) ? '<i title="Saving throw proficiency">●</i>' : ''}</div>`).join('');
   const hpRows = d.hp.rows.map((r) => `<tr><td>Lv ${r.charLevel}</td><td>${r.cls} ${r.classLevel}</td><td>${r.die} = ${r.dieVal}</td><td>${R.fmt(r.con)} CON</td><td>${r.bonus ? '+' + r.bonus : ''}</td><td><b>${r.val}</b></td></tr>`).join('');
-  const sk = R.SKILLS.filter((s) => d.skills[s.name]).map((s) => {
-    const x = d.skills[s.name]; const b = d.ab[s.ab].mod + (x.exp ? 2 : 1) * d.pb;
+  const sk = R.SKILLS.filter((s) => d.skills[s.name] || R.skillExtra(d, s.name)).map((s) => {
+    const x = d.skills[s.name] || {}; const b = d.ab[s.ab].mod + (x.exp ? 2 : x.prof ? 1 : 0) * d.pb + R.skillExtra(d, s.name);
     return `<li>${s.name} ${R.fmt(b)}${x.exp ? ' <i>(Expertise)</i>' : ''}</li>`;
   }).join('');
   const spells = d.spellcasting.map((s) => {
