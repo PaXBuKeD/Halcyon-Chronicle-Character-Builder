@@ -21,7 +21,6 @@ export const CONFIG = {
   // Partner books the campaign uses only a few entries from: load just the listed arrays,
   // so their items, species and spells do not show up in the pickers
   homebrewPartial: [
-    { file: 'collection/Ghostfire Gaming; Vampire - The Masquerade - Bound by Blood.json', keep: ['feat'] },
     { file: 'collection/Hit Point Press; Humblewood Tales.json', keep: ['optionalfeature'] },
     { file: "collection/Loot Tavern; Heliana's Guide To Monster Hunting.json", keep: ['optionalfeature'] },
   ],

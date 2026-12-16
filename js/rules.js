@@ -467,7 +467,7 @@ export function derive(db, st) {
   }
   for (const [n, x] of Object.entries(skills)) if (x.from.length > 1) {
     // every copy comes with the character (nothing the player picked): nothing to change, so the DM decides
-    if (x.keys.every((k) => /:fixed$|^feat:/.test(k))) out.warnings.push(`Skill ${n} ได้ซ้ำจาก ${x.from.join(', ')} (ได้มาเองทั้งคู่ เปลี่ยนไม่ได้) ถาม DM ว่าได้ Skill อื่นแทนไหม`);
+    if (x.keys.every((k) => /:fixed$|^feat:/.test(k))) out.warnings.push(`Skill ${n} ได้ซ้ำจาก ${x.from.join(', ')} (ได้มาเองทั้งคู่) กฎ 2024 ไม่ให้เลือก Skill อื่นแทน ได้ proficiency ครั้งเดียว`);
     else out.issues.push(`Skill ${n} ซ้ำกัน (${x.from.join(', ')}) ได้ proficiency ซ้ำไม่มีประโยชน์ ให้เปลี่ยนตัวที่เลือกเองเป็น Skill อื่น`);
   }
   out.skills = skills;
@@ -1150,7 +1150,7 @@ function deriveProficiencies(db, st, out) {
       if (xs.length < 2) continue;
       const txt = `${kind} ${xs[0].name} ซ้ำกัน (${xs.map((x) => x.from).join(', ')})`;
       if (xs.some((x) => x.id)) out.issues.push(`${txt} ให้เปลี่ยนตัวที่เลือกเองเป็น ${kind} อื่น`);
-      else out.warnings.push(`${txt} ทั้งสองที่ให้มาเอง DM ตรวจว่าให้เลือก ${kind} อื่นแทนได้ไหม`);
+      else out.warnings.push(`${txt} ทั้งสองที่ให้มาเอง กฎ 2024 ไม่ให้เลือก ${kind} อื่นแทน ได้ครั้งเดียว`);
     }
   };
   dupes(T, 'Tool');
@@ -1229,6 +1229,20 @@ export function masteryLine(db, d) {
 
 // ---------- spells the character already has (grant pickers disable these) ----------
 // Cantrips from anywhere; leveled spells picked in other grants; for spellbook grants, the class spellbook too.
+// Spells a feature always gives (always prepared), by name -> where from.
+// same: the class's own always-prepared spells (preparing them again for that class only wastes a slot: the picker blocks them);
+// other: always-prepared or innate leveled spells from feats, species, options or another class (allowed, the picker says so).
+export function alwaysPrepared(db, d, cls) {
+  const same = new Map(); const other = new Map();
+  for (const g of d.grants) {
+    if (g.kind !== 'prepared' && g.kind !== 'innate') continue;
+    for (const n of g.picked || []) {
+      if (!(db.spellByName.get(norm(n))?.level > 0)) continue;
+      if (g.kind === 'prepared' && g.owner === cls) { if (!same.has(n)) same.set(n, g.label); } else if (!other.has(n)) other.set(n, g.label);
+    }
+  }
+  return { same, other };
+}
 export function grantTaken(db, d, g) {
   const taken = new Map();
   const add = (n, from) => { if (!taken.has(n)) taken.set(n, from); };

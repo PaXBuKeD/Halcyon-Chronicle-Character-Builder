@@ -927,6 +927,12 @@ function spellDetail(s) {
 }
 const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
 const TIME = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction' };
+// prepare pickers: say why a spell is blocked (the class already always has it prepared) or that another feature always gives it
+const alwaysNote = (it, name, ap) => {
+  if (ap.same.has(name)) it.sub += ` · เตรียมไว้เสมออยู่แล้ว (${esc(ap.same.get(name))}) ไม่ต้องเตรียมซ้ำ`;
+  else if (ap.other.has(name)) it.sub += ` · เตรียมไว้เสมอจาก ${esc(ap.other.get(name))} อยู่แล้ว`;
+  return it;
+};
 const spellItem = (s, taken) => ({
   id: s.name, label: s.name, labelHtml: `${esc(s.name)}${star(s.name)}`,
   sub: `${s.level ? 'Lv ' + s.level : 'Cantrip'} · ${SCHOOL[s.school] || ''} · ${db.campaign.sourceAbbr[s.source] || s.source}${s.duration?.some((x) => x.concentration) ? ' · C' : ''}${s.meta?.ritual ? ' · R' : ''}`,
@@ -1063,18 +1069,19 @@ function onClick(ev) {
       const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => spellFilter(db, g.all));
       pool = [...new Set([...spellFilter(db, `class=${list}`), ...expanded])].filter((s) => (kind === 'cantrips' ? s.level === 0 : s.level >= 1 && s.level <= maxL));
     }
-    if (kind === 'prepared' && !b.dataset.frombook) for (const g of d.grants.filter((g) => g.owner === cls && g.kind === 'prepared')) for (const n of g.picked || []) taken.add(n);
+    const ap = R.alwaysPrepared(db, d, cls);
+    if (kind === 'prepared') for (const n of ap.same.keys()) taken.add(n);
     // a cantrip the character already has from a species/feat/subclass/option can't be picked again
     if (kind === 'cantrips') for (const g of d.grants) for (const n of g.picked || []) if (db.spellByName.get(norm(n))?.level === 0 && !mine.has(n)) taken.add(n);
     openPicker({
       title: `${cls}: ${{ cantrips: 'Cantrip', book: 'Spell ลงตำราเวท', prepared: 'Spell ที่เตรียม' }[kind]}`, multi: true, max: count, selected: [...mine],
-      items: pool.map((s) => spellItem(s, taken)), detail: (it) => spellDetail(it.data),
+      items: pool.map((s) => (kind === 'prepared' ? alwaysNote(spellItem(s, taken), s.name, ap) : spellItem(s, taken))), detail: (it) => spellDetail(it.data),
       onDone: (ids) => update((s) => { setPath(s, `levels.${i}.spells.${kind}`, ids); }),
     });
   }
   if (a === 'pickPrepared') {
     const cls = b.dataset.cls; const ci = d.spellcasting.find((x) => x.cls === cls);
-    const always = new Set(d.grants.filter((g) => g.owner === cls && g.kind === 'prepared').flatMap((g) => g.picked || []));
+    const ap = R.alwaysPrepared(db, d, cls); const always = new Set(ap.same.keys());
     let pool;
     if (ci.bookMax) {
       const names = [...ci.chosen.book, ...d.grants.filter((g) => g.owner === cls && g.kind === 'known').flatMap((g) => g.picked || [])];
@@ -1086,7 +1093,7 @@ function onClick(ev) {
     pool = [...new Map(pool.map((s) => [s.name, s])).values()].sort((x, y) => y.level - x.level || x.name.localeCompare(y.name));
     openPicker({
       title: `${cls}: เลือก Spell ที่เตรียม (${ci.preparedMax})`, multi: true, max: ci.preparedMax, selected: ci.chosen.prepared,
-      items: pool.map((s) => spellItem(s, always)), detail: (it) => spellDetail(it.data),
+      items: pool.map((s) => alwaysNote(spellItem(s, always), s.name, ap)), detail: (it) => spellDetail(it.data),
       onDone: (ids) => update((s) => { s.prepared = s.prepared || {}; s.prepared[cls] = ids; }),
     });
   }
@@ -1095,9 +1102,10 @@ function onClick(ev) {
     // spells the character already has from another source can't be picked again here
     const taken = R.grantTaken(db, d, g);
     for (const n of g.picked || []) taken.delete(n);
+    const gAlways = new Map(d.grants.filter((x) => x.id !== g.id && (x.kind === 'prepared' || x.kind === 'innate') && x.fixed).flatMap((x) => (x.picked || []).map((n) => [n, x.label])));
     openPicker({
       title: `เลือก Spell (${g.label})`, multi: true, max: g.count, selected: g.picked || [],
-      items: g.options.map((s) => { const it = spellItem(s, taken); if (taken.has(s.name)) it.sub += ` · มีแล้ว: ${esc(taken.get(s.name))}`; return it; }), detail: (it) => spellDetail(it.data),
+      items: g.options.map((s) => { const it = spellItem(s, taken); if (taken.has(s.name)) it.sub += ` · มีแล้ว: ${esc(taken.get(s.name))}`; else if (gAlways.has(s.name)) it.sub += ` · เตรียมไว้เสมออยู่แล้วจาก ${esc(gAlways.get(s.name))} (เลือกซ้ำได้ตามกฎ)`; return it; }), detail: (it) => spellDetail(it.data),
       onDone: (ids) => update((s) => { s.grants = s.grants || {}; s.grants[g.id] = ids; }),
     });
   }
