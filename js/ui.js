@@ -524,7 +524,7 @@ function choiceUI(d, row, c, p) {
       const stem = def.id.replace(/\d+$/, '');
       const earlier = def.line ? d.levelRows.filter((r) => r.index < row.index && r.clsName === row.clsName).flatMap((r) => Object.entries(r.lv.fc || {}).filter(([k]) => k !== def.id && k.replace(/\d+$/, '') === stem).flatMap(([, v]) => v || [])) : [];
       const opts = choiceOptions(def, d, db).map((o) => o.filter((x) => !earlier.includes(x) || cur.includes(x)));
-      return `<div class="pick"><b>${esc(def.feature)}</b> ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
+      return `<div class="pick"><b>${esc(def.feature)}</b> ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], def.optional ? `— ใช้ ${def.replaces} (PHB'24) —` : o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
     }
     case 'order': return `<div class="pick"><b>${c.name}</b> ${sel(`${p}.order`, c.options, lv.order)} <span class="muted">${c.cantripBonus} ได้ Cantrip เพิ่ม 1</span></div>`;
     case 'expertise': {

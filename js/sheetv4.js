@@ -9,7 +9,7 @@
 import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass, skillExtra } from './rules.js';
 import { norm } from './data.js';
 import { buildSheetPayload, featureNotes } from './sheet.js';
-import { choicesAt, lineOf } from './featurechoices.js';
+import { choicesAt, lineOf, replacedFeatures } from './featurechoices.js';
 
 export const V4 = {
   score: { str: 'C15', dex: 'C20', con: 'C25', int: 'C30', wis: 'C35', cha: 'C40' },
@@ -47,6 +47,7 @@ const SKIP_FEATURE = /^(Ability Score Improvement|Epic Boon|.* Subclass|Subclass
 const SKIP_TRAIT = /^(Age|Alignment|Size|Speed|Creature Type|Languages?|Ability Score Increase)$/i;
 export function featureGroups(db, st, d) {
   const groups = [];
+  const replaced = replacedFeatures(st);
   const seen = new Set();
   const push = (g, name) => { const k = norm(name); if (!name || seen.has(k)) return; seen.add(k); g.items.push(name); };
   // origin: species traits, species option, background, origin feats
@@ -61,7 +62,7 @@ export function featureGroups(db, st, d) {
     const g = { head: `${c.toUpperCase()} ${lvlOf(d, c)}${sub ? ' · ' + sub.toUpperCase() : ''}`, items: [] };
     const chosen = st.levels.filter((l) => l.cls === c).flatMap((l) => [l.order, ...Object.values(l.fc || {}).flat()]);
     for (const row of rows) {
-      for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data) { if (!SKIP_FEATURE.test(f.data.name)) push(g, f.data.name); refNames(f.data, chosen).forEach((n) => push(g, n)); }
+      for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data && !replaced.has(`${c}|${f.data.name}`)) { if (!SKIP_FEATURE.test(f.data.name)) push(g, f.data.name); refNames(f.data, chosen).forEach((n) => push(g, n)); }
       const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
       // the subclass's own intro feature (named like the subclass) is left out: the header names the subclass
       const own = sc ? [sc.name, sc.shortName, sc._camp?.sheet, sc._camp?.name].filter(Boolean).map(norm) : [];

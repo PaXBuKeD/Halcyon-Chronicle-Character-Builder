@@ -27,6 +27,9 @@ export const FEATURE_CHOICES = [
   // these two pick which of the subclass's spell lists the character gets (the subclass's additionalSpells option)
   { id: 'divineAffinity', cls: 'Sorcerer', sub: 'Divine Soul', level: 3, feature: 'Divine Magic', line: 'Divine Affinity', options: ['Good', 'Evil', 'Law', 'Chaos', 'Neutrality'], spellOption: true },
   { id: 'genieKind', cls: 'Warlock', sub: 'Genie', level: 3, feature: "Genie's Vessel", line: 'Genie Kind', options: ['Dao', 'Djinni', 'Efreeti', 'Marid'], spellOption: true },
+  // World of Warcraft optional class features: replace a PHB'24 feature when picked (left empty = the PHB'24 feature)
+  { id: 'wowTotems', cls: 'Barbarian', level: 3, feature: 'Primal Knowledge หรือ Totems (WoW)', optional: true, replaces: 'Primal Knowledge', options: ['Totems'] },
+  { id: 'wowPet', cls: 'Ranger', sub: 'Beast Master', level: 6, feature: 'Roving หรือ Pet Specialization (WoW)', optional: true, replaces: 'Roving', line: 'Pet Specialization', options: ['Cunning', 'Ferocity', 'Tenacity'] },
   // Kensei Weapons: two kinds at 3, one more at 6, 11 and 17 (no Heavy or Special weapons; Longbow allowed)
   { id: 'kensei3', cls: 'Monk', sub: 'Kensei', level: 3, feature: 'Kensei Weapons', line: 'Kensei Weapon', count: 2, weapons: true },
   { id: 'kensei6', cls: 'Monk', sub: 'Kensei', level: 6, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
@@ -62,7 +65,13 @@ export function choiceOptions(def, d, db) {
   const book = [...(sc?.chosen?.book || []), ...(d.grants || []).filter((g) => g.owner === def.cls && g.toBook).flatMap((g) => g.picked || [])];
   return def.book.map((lvl) => book.filter((n) => db.spellByName?.get(norm(n))?.level === lvl));
 }
-export const lineOf = (def, v) => `${def.line || def.feature}: ${v}`;
+export const lineOf = (def, v) => (def.replaces && !def.line ? v : `${def.line || def.feature}: ${v}`);
+// the PHB'24 feature a picked optional replacement takes the place of (Totems -> Primal Knowledge)
+export function replacedFeatures(st) {
+  const out = new Set();
+  for (const lv of st.levels || []) for (const def of FEATURE_CHOICES) if (def.replaces && def.cls === lv.cls && (lv.fc?.[def.id] || []).filter(Boolean).length) out.add(`${def.cls}|${def.replaces}`);
+  return out;
+}
 
 // Simple and Martial weapons without Heavy or Special (Longbow allowed): Kensei Weapons
 function kenseiWeapons(db) {

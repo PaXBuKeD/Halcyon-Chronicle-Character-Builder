@@ -3,7 +3,7 @@
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
 import { LEVEL5_ITEMS } from './magicitems.js';
 import { wildShapeRules, formProblem } from './wildshape.js';
-import { choicesAt, landSpells, featChoiceDefs, featExpertiseCount, subSpellOption } from './featurechoices.js';
+import { choicesAt, landSpells, featChoiceDefs, featExpertiseCount, subSpellOption, replacedFeatures } from './featurechoices.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -392,6 +392,8 @@ export function derive(db, st) {
     }
     // Wretched Bloodline, Hulking curse: +1 at Sorcerer 3 and +1 every Sorcerer level after
     if (row.clsName === 'Sorcerer' && row.classLevel >= 3 && st.levels.some((l) => l.cls === 'Sorcerer' && l.fc?.wretchedCurse?.[0] === 'Hulking')) { bonus += 1; bonusNotes.push('Hulking +1'); }
+    // World of Warcraft Pet Specialization (Tenacity): +6 at Ranger 6, +1 every Ranger level after
+    if (row.clsName === 'Ranger' && row.classLevel >= 6 && petSpec(st) === 'Tenacity') { const add = row.classLevel === 6 ? 6 : 1; bonus += add; bonusNotes.push(`Pet Specialization (Tenacity) +${add}`); }
     const val = Math.max(1, die + conMod) + bonus;
     hp += val;
     hpRows.push({ charLevel: i + 1, cls: row.clsName, classLevel: row.classLevel, die: `${i === 0 ? 'd' + faces + ' (เต็ม)' : 'd' + faces + ' (เฉลี่ย)'}`, dieVal: die, con: conMod, bonus, bonusNotes, val });
@@ -443,7 +445,7 @@ export function derive(db, st) {
   for (const f of feats) if (!f.fs) for (const s of f.choices?.skills || []) addSkill(s, f.name, `${featPath(f)}.skills`);
   for (const row of out.levelRows) for (const s of row.lv.skills || []) addSkill(s, row.clsName, `levels.${row.index}.skills`);
   // Barbarian 3 Primal Knowledge (levels[i].bonusSkills) and what a subclass gives (subclass_grants.json)
-  for (const row of out.levelRows) for (const s of row.lv.bonusSkills || []) addSkill(s, `${row.clsName} (Primal Knowledge)`, `levels.${row.index}.bonusSkills`);
+  for (const row of out.levelRows) if (!replacedByOption(st, row.clsName, 'Primal Knowledge')) for (const s of row.lv.bonusSkills || []) addSkill(s, `${row.clsName} (Primal Knowledge)`, `levels.${row.index}.bonusSkills`);
   const subExp = [];
   for (const row of out.levelRows) {
     const g = subclassGrants(db, row.clsName, row.lv.subclass); if (!g) continue;
@@ -515,11 +517,12 @@ export function derive(db, st) {
     for (const f of out.feats) { const b = FEAT_SPEED[String(f.name || '').toLowerCase()]; if (b) parts.push([f.name, b]); }
     const monk = lv('Monk'); if (monk >= 2) parts.push(['Unarmored Movement', [0, 0, 10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 25, 25, 25, 25, 30, 30, 30][monk]]);
     if (lv('Barbarian') >= 5) parts.push(['Fast Movement', 10]);
+    if (lv('Ranger') >= 6) { const pet = petSpec(st); if (!pet) parts.push(['Roving', 10]); else if (pet === 'Cunning') parts.push(['Pet Specialization (Cunning)', 10]); }
     const base = parseInt(out.speed, 10);
     if (parts.length && Number.isFinite(base)) {
       out.speedBonus = parts;
       out.speed = `${base + parts.reduce((t, [, b]) => t + b, 0)} ft.`;
-      out.speedNote = parts.map(([n, b]) => `${n} +${b}`).join(', ') + (parts.some(([n]) => /Movement/.test(n)) ? ' (ไม่สวมเกราะหนัก/ไม่สวมเกราะ ตามเงื่อนไขของ Feature)' : '');
+      out.speedNote = parts.map(([n, b]) => `${n} +${b}`).join(', ') + (parts.some(([n]) => /Movement|Roving/.test(n)) ? ' (ไม่สวมเกราะหนัก/ไม่สวมเกราะ ตามเงื่อนไขของ Feature)' : '');
     }
   }
 
@@ -862,7 +865,7 @@ function validate(db, st, out) {
       if (c.type === 'subSkills' && !c.orLanguage && (lv.subSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Skill จาก Subclass ${c.sub} ไม่ครบ (${(lv.subSkills || []).length}/${c.count})`);
       if (c.type === 'subDupSkills' && (lv.subDupSkills || []).length < c.count) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก Skill แทนตัวที่มีอยู่แล้ว (Subclass ${c.sub})`);
       if (c.type === 'subExpertise' && (lv.subExpertise || []).length < c.count) I.push(`Level ${row.charLevel}: ยังเลือก Expertise จาก Subclass ${c.sub} ไม่ครบ`);
-      if (c.type === 'featureChoice' && (lv.fc?.[c.def.id] || []).filter(Boolean).length < (c.def.count || 1)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.def.feature}`);
+      if (c.type === 'featureChoice' && !c.def.optional && (lv.fc?.[c.def.id] || []).filter(Boolean).length < (c.def.count || 1)) I.push(`Level ${row.charLevel}: ยังไม่ได้เลือก ${c.def.feature}`);
       if (c.type === 'featureChoice') { const p = (lv.fc?.[c.def.id] || []).filter(Boolean); if (new Set(p).size < p.length) I.push(`Level ${row.charLevel}: ${c.def.feature} เลือกซ้ำกัน ต้องเป็นคนละตัว`); }
       // the same feature picked again at a later level (Kensei Weapons at 3/6/11/17)
       if (c.type === 'featureChoice' && c.def.line) {
@@ -965,7 +968,7 @@ export function levelChoices(db, st, d, row) {
   }
   // Weapon Mastery added at this level; text-only class skills (Primal Knowledge); what the subclass picked here gives
   if (d.mastery?.perRow?.[row.index]) ch.push({ type: 'mastery', count: d.mastery.perRow[row.index] });
-  for (const tg of CLASS_TEXT_GRANTS) if (tg.cls === row.clsName && tg.level === cl && tg.skills) ch.push({ type: 'bonusSkills', count: tg.skills.count, from: tg.skills.from === 'class' ? classSkillList(cls) : tg.skills.from, feature: tg.feature });
+  for (const tg of CLASS_TEXT_GRANTS) if (tg.cls === row.clsName && tg.level === cl && tg.skills && !replacedByOption(st, tg.cls, tg.feature)) ch.push({ type: 'bonusSkills', count: tg.skills.count, from: tg.skills.from === 'class' ? classSkillList(cls) : tg.skills.from, feature: tg.feature });
   const sg = subclassGrants(db, row.clsName, row.lv.subclass);
   if (sg?.skills?.choose) {
     const orLang = sg.skills.orLanguage ? d.langChoices?.find((c) => c.id === `sub:${row.clsName}|or`)?.picked.length || 0 : 0;
@@ -1254,6 +1257,9 @@ export function skillExtra(d, name) {
   }
   return b;
 }
+// World of Warcraft optional features (featurechoices: replaces): is the PHB'24 feature replaced, which Pet Specialization
+function replacedByOption(st, cls, feature) { return replacedFeatures(st).has(`${cls}|${feature}`); }
+function petSpec(st) { for (const lv of st.levels || []) if (lv.cls === 'Ranger' && lv.fc?.wowPet?.[0]) return lv.fc.wowPet[0]; return null; }
 export function alwaysPrepared(db, d, cls) {
   const same = new Map(); const other = new Map();
   for (const g of d.grants) {
