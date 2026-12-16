@@ -233,6 +233,11 @@
    ]
   }
  },
+ "Cleric|Blood Domain": {
+  "proficiencies": [
+   "Martial Weapons"
+  ]
+ },
  "Cleric|Forge": {
   "proficiencies": [
    "Heavy Armor"

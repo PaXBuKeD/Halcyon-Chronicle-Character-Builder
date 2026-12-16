@@ -177,7 +177,36 @@ export async function loadAll(campaign, onProgress) {
 
 function isHomebrew(campaign, src) {
   return !['XPHB', 'XDMG', 'PHB', 'FRHoF', 'EFA', 'RHW', 'AU', 'ABH', 'LFL', 'WoW', 'BGG', 'SCAG', 'IDRotF', 'MOT', 'FTD',
-    'BMT', 'SatO', 'OGA', 'GGR', 'XGE', 'EGW', 'MPMM', 'AI', 'SCC', 'TCE', 'AAG', 'LR', 'MTF'].includes(src);
+    'BMT', 'SatO', 'DSotDQ', 'OGA', 'GGR', 'XGE', 'EGW', 'MPMM', 'AI', 'SCC', 'TCE', 'AAG', 'LR', 'MTF'].includes(src);
+}
+
+// 2014 subclasses that the data has only for the 2014 class (Tal'Dorei Reborn): make a copy for the 2024 class.
+// Features from levels 1-2 move to level 3, when the 2024 class gets its subclass (same rule as the sheet's Feature Info).
+function liftLegacySubclasses(db, campaign, scfKey) {
+  for (const cs of campaign.subclasses || []) {
+    if (cs.classSource !== 'XPHB') continue;
+    const same = (s) => s.name === cs.name && s.source === cs.source && s.className === cs.class;
+    if (db.subclasses.some((s) => same(s) && s.classSource === 'XPHB')) continue;
+    const old = db.subclasses.find((s) => same(s) && (s.classSource || 'PHB') === 'PHB');
+    if (!old) continue;
+    const copy = clone(old);
+    copy.classSource = 'XPHB';
+    copy.subclassFeatures = (old.subclassFeatures || []).map((ref) => {
+      const str = typeof ref === 'string' ? ref : ref.subclassFeature;
+      const parts = str.split('|');
+      if (+parts[5] >= 3) return ref;
+      const f = db.subclassFeature.get(scfKeyOfRef(str));
+      parts[5] = '3';
+      const moved = parts.join('|');
+      if (f) { const nf = clone(f); nf.level = 3; db.subclassFeature.set(scfKey(nf), nf); }
+      return typeof ref === 'string' ? moved : { ...ref, subclassFeature: moved };
+    });
+    db.subclasses.push(copy);
+  }
+}
+function scfKeyOfRef(s) {
+  const [name, className, classSource, scShort, scSource, level, source] = s.split('|');
+  return `${norm(name)}|${norm(className)}|${norm(classSource || 'phb')}|${norm(scShort)}|${norm(scSource || 'phb')}|${level}|${norm(source || scSource || 'phb')}`;
 }
 
 function buildDb(raw, spellLookup, campaign) {
@@ -198,6 +227,7 @@ function buildDb(raw, spellLookup, campaign) {
   const scfKey = (x) => `${norm(x.name)}|${norm(x.className)}|${norm(x.classSource)}|${norm(x.subclassShortName)}|${norm(x.subclassSource)}|${x.level}|${norm(x.source)}`;
   // features moved to the 2024 class (Order of Scribes on the XPHB Wizard) copy the 2014 text (_copy)
   db.subclassFeature = byKey((raw.subclassFeature || []).map((x) => resolveCopy(x, raw.subclassFeature, scfKey)), scfKey);
+  liftLegacySubclasses(db, campaign, scfKey);
   db.optionalfeatures = (raw.optionalfeature || []);
   db.feats = (raw.feat || []).map((f) => resolveCopy(f, raw.feat, (x) => key(x.name, x.source)));
   db.featByKey = byKey(db.feats, (x) => key(x.name, x.source));

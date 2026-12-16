@@ -23,6 +23,8 @@ export const CONFIG = {
   homebrewPartial: [
     { file: 'collection/Hit Point Press; Humblewood Tales.json', keep: ['optionalfeature'] },
     { file: "collection/Loot Tavern; Heliana's Guide To Monster Hunting.json", keep: ['optionalfeature'] },
+    // Tal'Dorei Reborn: Subclasses only (C03 opens Juggernaut, Blood Domain, Moon Domain)
+    { file: "collection/Darrington Press; Tal'Dorei Campaign Setting Reborn.json", keep: ['subclass', 'subclassFeature'] },
   ],
   classFiles: ['artificer', 'barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue',
     'sorcerer', 'warlock', 'wizard'],
