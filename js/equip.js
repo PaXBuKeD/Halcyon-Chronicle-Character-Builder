@@ -30,8 +30,12 @@ export function itemsOfType(db, t) {
 }
 
 export function findItem(db, ref) {
-  const [name, src] = String(ref).split('|');
-  return db.itemByKey.get(key(name, src || 'xphb')) || (db.itemsByName.get(norm(name)) || [])[0];
+  let [name, src] = String(ref).split('|');
+  if (norm(name) === 'bullet' && norm(src) === 'valdagunslinger') { name = 'Firearm Bullet'; src = 'XPHB'; } // R04: every gun uses Firearm Bullets
+  // a 2024 version always wins over the same item in another book (Bag of Holding, Revolver of the Gunslinger class...)
+  const first = (db.itemsByName.get(norm(name)) || [])[0];
+  if (first && ['XPHB', 'XDMG'].includes(first.source) && !['XPHB', 'XDMG'].includes(String(src || '').toUpperCase())) return first;
+  return db.itemByKey.get(key(name, src || 'xphb')) || first;
 }
 
 // Returns {options:{A:[...],B:[...]}} where each line is {kind:'item'|'gold'|'special'|'type', ...}

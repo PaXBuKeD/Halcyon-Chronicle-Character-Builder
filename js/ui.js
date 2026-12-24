@@ -645,7 +645,7 @@ const computeEquipment = (d) => equipFor(db, st, d);
 function wornAc(d) {
   let names = [];
   try { const v = sheetPayloadNow().cells['v2.1'] || {}; for (let i = 45; i <= 56; i++) if (v['AC' + i]) names.push(String(v['AC' + i])); } catch { names = []; }
-  const find = (n) => { for (const k of [n, n + ' Armor', n.replace(/ \+\d$/, '')]) { const l = db.itemsByName?.get(norm(k)); if (l?.length) return l.slice(-1)[0]; } return null; };
+  const find = (n) => { for (const k of [n, n + ' Armor', n.replace(/ \+\d$/, '')]) { const l = db.itemsByName?.get(norm(k)); if (l?.length) return l[0]; } return null; };
   const t = (it) => String(it?.type || '').split('|')[0];
   const plus = (n, it) => +((n.match(/\+(\d)$/) || [])[1] || String(it?.bonusAc || '').replace('+', '') || 0);
   const featNames = (d.feats || []).map((f) => String(f.name || '').toLowerCase());

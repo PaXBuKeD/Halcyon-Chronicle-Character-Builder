@@ -143,7 +143,7 @@ export function buildSheetPayload(db, st, d, equip) {
       items.push(it);
     }
     if (mi) {
-      const data = mi.data && (db.itemsByName.get(norm(mi.data)) || []).slice(-1)[0];
+      const data = mi.data && (db.itemsByName.get(norm(mi.data)) || [])[0];
       const basic = mi.weapon ? '+1 bonus to attack and damage rolls made with this magic weapon.' : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '';
       const text = `Magic Item (Level 5)${mi.r08 ? ' · ปรับในแคมเปญ: ใช้กับ natural weapon ได้ (R08)' : ''}` + (data?.entries ? '\n\n' + entriesToText(data.entries) : basic ? '\n\n' + basic : '');
       if (mi.gear) notes.AC45 = text;

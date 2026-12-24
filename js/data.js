@@ -110,6 +110,9 @@ function resolveCopy(ent, list, keyFn, depth = 0) {
   return out;
 }
 
+// Books the campaign takes items from (C01), in order
+export const ITEM_BOOKS = ['XPHB', 'XDMG', 'TCE', 'FTD'];
+
 // Item texts the data keeps elsewhere: "{#itemEntry Potion of Resistance|XDMG}" points at a shared template
 // (raw.itemEntry) filled with the item's own fields, e.g. its damage type
 export function fillItemText(db) {
@@ -257,8 +260,13 @@ function buildDb(raw, spellLookup, campaign) {
   // Monster Manual (2025) Beasts: Druid Wild Shape forms
   db.beasts = (raw.monster || []).filter((m) => m.source === 'XMM' && (m.type === 'beast' || m.type?.type === 'beast') && !m.type?.swarmSize).sort((a, b) => a.name.localeCompare(b.name));
   fillItemText(db);
+  // R04: guns sold in Novia; the Dungeon Master's Guide (2024) prints no price for these three
+  for (const [n, v] of [['Revolver', 30000], ['Hunting Rifle', 50000], ['Shotgun', 40000]]) { const it = db.itemByKey.get(key(n, 'XDMG')); if (it && it.value == null) it.value = v; }
   db.itemsByName = new Map();
   for (const it of db.items) { const k = norm(it.name); if (!db.itemsByName.has(k)) db.itemsByName.set(k, []); db.itemsByName.get(k).push(it); }
+  // same name in several books: the first one is the one the campaign uses (C01: PHB'24, DMG'24, then the magic items of Tasha's and Fizban's)
+  const rank = (it) => ITEM_BOOKS.indexOf(it.source) + 1 || 99;
+  for (const l of db.itemsByName.values()) if (l.length > 1) l.sort((a, b) => rank(a) - rank(b));
 
   // feature lookup helpers
   db.getClassFeature = (ref) => {
