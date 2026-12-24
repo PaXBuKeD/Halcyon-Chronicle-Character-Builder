@@ -196,7 +196,7 @@ export function spellLayout(db, d) {
     const book = d.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
     const style = g.owner === 'Feat' ? (g.category === 'DG' ? 'darkgift' : 'feat') : g.owner === 'Species' ? 'species' : 'class';
     for (const n of g.picked || []) {
-      if (book && g.kind === 'known') addSpell(n, book.chosen.prepared.includes(n), null); // only written into the spellbook
+      if (book && g.toBook) addSpell(n, book.chosen.prepared.includes(n), null); // only written into the spellbook
       else addSpell(n, true, style);
     }
   }

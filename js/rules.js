@@ -768,7 +768,8 @@ function deriveSpells(db, st, out) {
     g.options = g.choose ? spellFilter(db, g.choose) : g.from ? g.from.map((x) => findSpell(db, x)).filter(Boolean) : [];
     // Spells added to a spellbook (Wizard subclass features) can't be cantrips: cantrips aren't kept in a spellbook
     const bookOwner = out.spellcasting.find((c) => c.cls === g.owner && c.bookMax);
-    if (bookOwner && g.kind === 'known') { g.options = g.options.filter((s) => s.level > 0); g.toBook = true; }
+    // (spells from a picked option, e.g. a Daemonologist's Pact of the Tome, are their own thing and do include cantrips)
+    if (bookOwner && g.kind === 'known' && !g.optSheet) { g.options = g.options.filter((s) => s.level > 0); g.toBook = true; }
     // a pick that is no longer one of the options (feat or list changed) is dropped
     g.picked = g.fixed || (chosenGrants[g.id] || []).filter((n) => g.options.some((s) => s.name === n));
   }
