@@ -257,6 +257,10 @@ const SLOT_TABLE = [[], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3
   [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]];
 const PACT = { 1: [1, 1], 2: [2, 1], 3: [2, 2], 4: [2, 2], 5: [2, 3], 6: [2, 3], 7: [2, 4], 8: [2, 4], 9: [2, 5], 10: [2, 5] };
 
+// Spells a feature's text gives while its book data lists none (found by comparing every text with the grants)
+const TEXT_SPELLS = [['Bard', 'Spirits', 3, 'Guidance'], ['Bard', 'Dirge Singer', 3, 'Guidance'], ['Bard', 'Skald', 3, 'Vicious Mockery'], ['Warlock', 'Stone Sovereign', 10, 'Meld into Stone'], ['Wizard', 'Occultist', 14, 'Scrying']];
+const TEXT_OPTION_SPELLS = { 'Adventurer Talent: Ranger': "Hunter's Mark", 'Mask: Faceless': 'Disguise Self' };
+
 // ---------- additionalSpells (species, feats, subclasses) ----------
 // Returns the spell grants unlocked at `lvl`. Each grant: {id, fixed:[names], choose:[{filter,count}], prepared, label}
 // lvl: character (or class) level for numeric keys. slotLvl: highest spell slot level the character has, for
@@ -269,6 +273,12 @@ export function grantsFrom(additionalSpells, lvl, idPrefix, optionName, slotLvl 
   if (named.length > 1) {
     const sel = named.find((o) => optionName && (norm(optionName).includes(norm(o.name)) || norm(o.name).includes(norm(optionName))));
     pick = sel ? [sel] : [];
+  }
+  // lists without names that each hold one spell at the same place are an either-or (Giant Power: Druidcraft or Thaumaturgy)
+  if (!named.length && pick.length > 1) {
+    const one = (o) => { const ks = ['known', 'prepared', 'innate', 'expanded'].filter((k) => o[k]); const e = ks.length === 1 ? Object.entries(o[ks[0]]) : []; const v = e.length === 1 ? e[0][1] : null; return Array.isArray(v) && v.length === 1 && typeof v[0] === 'string' ? { k: ks[0], l: e[0][0], s: v[0].split('#')[0] } : null; };
+    const a = pick.map(one);
+    if (a.every((x) => x && x.k === a[0].k && x.l === a[0].l)) pick = [{ [a[0].k]: { [a[0].l]: [{ choose: { from: a.map((x) => x.s) } }] } }];
   }
   const grants = [];
   pick.forEach((opt, oi) => {
@@ -697,7 +707,9 @@ function deriveSpells(db, st, out) {
   }
   for (const f of out.feats) {
     if (!f.data?.additionalSpells) continue;
-    const r = grantsFrom(f.data.additionalSpells, charLvl, `feat:${f.slot}`, f.choices?.spellOption || f.variant, slotLvl);
+    // Cold Caster: Ray of Frost, or another Wizard cantrip when the character already knows it
+    const ray = (l) => (l || []).some((n) => norm(n) === 'rayoffrost'); const lists = f.data.name === 'Cold Caster' && f.data.additionalSpells?.length === 2 ? [f.data.additionalSpells[out.levelRows.some((r2) => ray(r2.lv.spells?.cantrips)) || Object.entries(st.grants || {}).some(([id, l]) => !id.startsWith(`feat:${f.slot}|`) && ray(l)) ? 1 : 0]] : f.data.additionalSpells;
+    const r = grantsFrom(lists, charLvl, `feat:${f.slot}`, f.choices?.spellOption || f.variant, slotLvl);
     f.spellOptions = r.options.length > 1 ? r.options : null;
     f.spellAbilityChoices = featSpellAbilityChoices(f);
     r.grants.forEach((g) => grants.push({ ...g, owner: 'Feat', label: f.name, slot: f.slot, category: f.data.category }));
@@ -708,6 +720,7 @@ function deriveSpells(db, st, out) {
     const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c), slotLvl);
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
+  for (const c of out.classOrder) for (const [cls, sheet, lvl, spell] of TEXT_SPELLS) if (cls === c && out.subclasses[c]?._camp.sheet === sheet && out.classLevels[c] >= lvl) grants.push({ id: `subtext:${c}|${lvl}`, kind: 'prepared', level: lvl, fixed: [spell], owner: c, label: out.subclasses[c]._camp.name });
   // class features that always prepare a spell (2024: Ranger Favored Enemy → Hunter's Mark, Paladin's Smite → Divine Smite, Faithful Steed → Find Steed)
   for (const c of out.classOrder) {
     const cl = getClass(db, c);
@@ -719,6 +732,7 @@ function deriveSpells(db, st, out) {
   // owner = the class, shown in the level card where the option was picked (row)
   for (const row of out.levelRows) for (const picks of Object.values(row.lv.options || {})) for (const sheet of picks || []) {
     const of = optionFeature(db, sheet);
+    if (TEXT_OPTION_SPELLS[sheet]) grants.push({ id: `opttext:${sheet}`, kind: 'prepared', level: 1, fixed: [TEXT_OPTION_SPELLS[sheet]], owner: row.clsName, label: sheet, row: row.index });
     if (!of?.additionalSpells) continue;
     const r = grantsFrom(of.additionalSpells, out.classLevels[row.clsName], `opt:${sheet}`, null);
     r.grants.forEach((g) => grants.push({ ...g, owner: row.clsName, label: of.name, row: row.index, optSheet: sheet }));

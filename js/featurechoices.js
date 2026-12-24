@@ -27,6 +27,8 @@ export const FEATURE_CHOICES = [
   // these two pick which of the subclass's spell lists the character gets (the subclass's additionalSpells option)
   { id: 'divineAffinity', cls: 'Sorcerer', sub: 'Divine Soul', level: 3, feature: 'Divine Magic', line: 'Divine Affinity', options: ['Good', 'Evil', 'Law', 'Chaos', 'Neutrality'], spellOption: true },
   { id: 'genieKind', cls: 'Warlock', sub: 'Genie', level: 3, feature: "Genie's Vessel", line: 'Genie Kind', options: ['Dao', 'Djinni', 'Efreeti', 'Marid'], spellOption: true },
+  { id: 'vestigeSpells', cls: 'Warlock', sub: 'Vestige', level: 3, feature: 'Vestige Spells', line: 'Vestige Spells', options: ['Life Domain', 'Light Domain', 'Trickery Domain', 'War Domain'], spellOption: true },
+  { id: 'harvestAspect', cls: 'Cleric', sub: 'Harvest', level: 3, feature: 'Harvest Domain Spells', line: 'Harvest Aspect', options: ['Sowing', 'Growing', 'Reaping'], spellOption: true, note: 'เปลี่ยนได้ทุกครั้งที่จบ Short หรือ Long Rest' },
   // World of Warcraft optional class features: replace a PHB'24 feature when picked (left empty = the PHB'24 feature)
   { id: 'wowTotems', cls: 'Barbarian', level: 3, feature: 'Primal Knowledge หรือ Totems (WoW)', optional: true, replaces: 'Primal Knowledge', options: ['Totems'] },
   { id: 'wowPet', cls: 'Ranger', sub: 'Beast Master', level: 6, feature: 'Roving หรือ Pet Specialization (WoW)', optional: true, replaces: 'Roving', line: 'Pet Specialization', options: ['Cunning', 'Ferocity', 'Tenacity'] },
@@ -84,6 +86,13 @@ function kenseiWeapons(db) {
     out.add(x.name);
   }
   return [...out].sort();
+}
+// Spells an option of such a choice gives at a class level: [name] (Circle of the Land reads its own table)
+export function optionSpells(db, sc, def, v, lvl) {
+  if (def.id === 'landType') return landSpells(db, sc, v, lvl).map((s) => s.name);
+  const o = (sc?.additionalSpells || []).find((x) => x.name && norm(x.name) === norm(v)); const out = [];
+  for (const kind of ['known', 'prepared', 'innate']) for (const [l, list] of Object.entries(o?.[kind] || {})) if (+l <= lvl) for (const s of [].concat(list)) if (typeof s === 'string') out.push(db.spellByName?.get(norm(s.split(/[|#]/)[0]))?.name || s.split(/[|#]/)[0]);
+  return out;
 }
 // The option a subclass's spell list follows (Divine Soul affinity, Genie kind), from the level where it was picked
 export function subSpellOption(st, cls) {
