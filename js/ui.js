@@ -19,7 +19,11 @@ import * as T from './tallysheet.js';
 import { summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
-const LS = 'halcyon-builder-character';
+// ?rebuild=<id>: the new version of a character that already has a sheet. Opened from Halcyon Desk, which left the starting state under its own key
+// (the character being created here is not touched) and takes the result back on its Rebuild page.
+const RB = (() => { try { return (/^[\w-]{15,80}$/.exec(new URLSearchParams(location.search).get('rebuild') || '') || [''])[0]; } catch { return ''; } })();
+const LS = RB ? `halcyon-rebuild-${RB}` : 'halcyon-builder-character';
+const rbBack = () => { const u = st?.rebuild?.back || ''; return /^https:\/\/paxbuked\.github\.io\/halcyon-desk\//.test(u) ? u : `${CONFIG.links.desk}#/${/^\d+$/.test(RB) ? 'c' : 't'}/${RB}/rebuild`; };
 let db; let st; let tab = 'basics'; let atHome = false;
 // opened from a code pasted out of an old-menu sheet: the export page shows how to move to a new sheet (kept for this tab only)
 let fromOldSheet = (() => { try { return sessionStorage.getItem('hcOldSheet') === '1'; } catch { return false; } })();
@@ -31,7 +35,8 @@ export function start(database) {
   try { st = JSON.parse(localStorage.getItem(LS)) || R.newCharacter(); } catch { st = R.newCharacter(); }
   st = migrate(st);
   const back = T.takeLogin(); if (back && st.levels.length) tab = 'export'; // back from the Discord login
-  importFromHash();
+  if (!RB) importFromHash();
+  if (RB && !st.rebuild) { atHome = true; $('#panel').innerHTML = `<section><h2>ไม่พบ Rebuild ที่ทำค้างไว้</h2><p>เริ่มจากแท็บ Rebuild ในหน้าตัวละครของ Halcyon Desk ในเบราว์เซอร์นี้</p><p><a class="btnlink" href="${esc(rbBack())}">ไป Halcyon Desk</a></p></section>`; return; }
   document.body.addEventListener('click', onClick);
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
@@ -97,10 +102,12 @@ function render() {
   const tabs = m === 'levelup'
     ? [['levelup', 'อัปเลเวล'], ['prepare', 'เตรียม Spell'], ['shop', 'ร้านค้า'], ['export', 'อัปเดต Sheet']]
     : [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
+  // a rebuild keeps the gear, money and story already on the sheet
+  if (RB) { for (const k of ['equipment', 'shop', 'details']) tabs.splice(tabs.findIndex(([x]) => x === k), 1); tabs[tabs.length - 1][1] = 'ตรวจและส่ง'; }
   if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
   const todo = todoByTab(d, m);
   const at = tabs.findIndex(([k]) => k === tab);
-  $('#tabs').innerHTML = `<div class="modebar">${btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${m === 'levelup' ? 'อัปเลเวล / ซื้อขายของ' : 'สร้างตัวละครใหม่'}</span></div><div class="steps">`
+  $('#tabs').innerHTML = `<div class="modebar">${RB ? `<a class="btnlink" href="${esc(rbBack())}">◀ Halcyon Desk</a>` : btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${RB ? `Rebuild: ${esc(st.rebuild.name)} (Level ${st.rebuild.level})` : m === 'levelup' ? 'อัปเลเวล / ซื้อขายของ' : 'สร้างตัวละครใหม่'}</span></div><div class="steps">`
     + tabs.map(([k, l], i) => { const n = todo[k]?.length || 0; return `<button class="step ${tab === k ? 'on' : ''} ${n ? 'todo' : i < at ? 'done' : ''}" data-action="tab" data-tab="${k}" ${tab === k ? 'aria-current="step"' : ''}><span class="num">${!n && i < at ? '✓' : i + 1}</span><span class="lbl">${l}</span>${n ? `<span class="cnt" title="ยังต้องทำ ${n} อย่าง">${n}</span>` : ''}</button>`; }).join('') + '</div>';
   // bottom bar: back / next and what is left on this page
   const prev = tabs[at - 1], next = tabs[at + 1], left = todo[tab] || [];
@@ -246,7 +253,7 @@ function sidebar(d) {
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
-  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
+  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${RB ? 'ตรวจและส่ง' : m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -284,7 +291,7 @@ function basics(d) {
   <section><h2>ข้อมูลตัวละคร</h2>
     <label>ชื่อตัวละคร <input data-path="name" value="${esc(st.name)}"></label>
     <label>ชื่อผู้เล่น <input data-path="player" value="${esc(st.player)}"></label>
-    <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) ไปเพิ่ม Level ทีละขั้นในหน้า Class และ Level</p>
+    ${RB ? '' : `<p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) ไปเพิ่ม Level ทีละขั้นในหน้า Class และ Level</p>`}
   </section>
   <section><h2>Ability Score</h2>
     <div class="row">${['pointbuy', 'array'].map((m) => `<label class="radio"><input type="radio" name="am" data-path="abilityMethod" value="${m}" ${method === m ? 'checked' : ''}> ${m === 'pointbuy' ? 'Point Buy (27 แต้ม)' : 'Standard Array (15, 14, 13, 12, 10, 8)'}</label>`).join('')}</div>
@@ -476,8 +483,8 @@ function profUI(d, filter) {
 
 // ---------- 4. levels ----------
 function levels(d) {
-  const max = CONFIG.createMaxLevel || 5;
-  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}${CONFIG.levelup === false ? '' : ' (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)'}</p>`;
+  const max = RB ? st.rebuild.level : CONFIG.createMaxLevel || 5;
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ${RB ? `Rebuild ต้องครบ Level ${max} เท่าเดิม เปลี่ยน Class ของแต่ละ Level ได้` : `ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}${CONFIG.levelup === false ? '' : ' (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)'}`}</p>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
@@ -707,6 +714,13 @@ function equipment(d) {
 
 // ---------- 6. export ----------
 function exportPanel(d) {
+  if (RB) {
+    const short = st.rebuild.level - st.levels.length;
+    return `<section class="export"><h2>ตรวจและส่ง Rebuild</h2>${d.issues.length || short ? `<p class="warn">${short ? `ยังมีไม่ครบ Level ${st.rebuild.level} ขาดอีก ${short} Level<br>` : ''}${d.issues.length ? `ยังเลือกไม่ครบหรือไม่ตรงกฎ ${d.issues.length} ข้อ (ดูกล่องด้านข้าง) DM จะขอให้แก้` : ''}</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
+      ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
+      <p>ขั้นต่อไปอยู่ใน Halcyon Desk: เทียบก่อนกับหลัง เลือกของที่ต้องคืน แล้วส่งให้ DM ตรวจ Sheet ยังไม่เปลี่ยนจนกว่า DM จะกดผ่าน</p>
+      <p><a class="btnlink primary" href="${esc(rbBack())}">ไปส่งคำขอใน Halcyon Desk →</a></p><p class="muted">ที่เลือกไว้บันทึกในเบราว์เซอร์นี้แล้ว กลับมาแก้ต่อได้</p></section>`;
+  }
   const e = computeEquipment(d);
   const payload = payloadFor(d, e);
   const up = st.mode === 'levelup';
@@ -1219,6 +1233,7 @@ function onClick(ev) {
   if (a === 'copyTally') { try { navigator.clipboard.writeText($('#tallypost').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#tallypost').select(); } }
   if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
+  if (a === 'home' && RB) return;
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'tallyLogin') { save(); T.login(); return; }
   if (a === 'tallyLogout') { T.logout(); showWho(); render(); return; }

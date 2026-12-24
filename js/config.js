@@ -42,6 +42,7 @@ export const CONFIG = {
   // Tally (Worker of halcyon-desk): Discord login + writes the character into the player's sheet. '' = off, .json file only
   tallyApi: 'https://halcyon-desk.momlalalove.workers.dev',
   links: {
+    desk: 'https://paxbuked.github.io/halcyon-desk/',
     bugs: 'https://discord.com/channels/1544425759861375116/1576893796879437926',
     sheet21Copy: 'https://docs.google.com/spreadsheets/d/1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s/copy',
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',

@@ -795,7 +795,7 @@ function validate(db, st, out) {
   if (!st.background.sheet) I.push('ยังไม่ได้เลือก Background');
   if (!st.levels.length) I.push('ยังไม่ได้เพิ่ม Level 1');
   st.levels.forEach((l, i) => { if (!l.cls) I.push(`Level ${i + 1}: ยังไม่ได้เลือก Class`); });
-  if (st.levels.length >= 5) {
+  if (st.levels.length >= 5 && !st.rebuild) {
     const mi = LEVEL5_ITEMS.find((x) => x.name === st.magicItem?.name);
     if (!mi) I.push('Level 5: ยังไม่ได้เลือก Magic Item (แท็บอุปกรณ์)');
     else if (mi.weapon && !st.magicItem.weapon) I.push('Magic Item: ยังไม่ได้เลือกอาวุธที่เป็น +1');
