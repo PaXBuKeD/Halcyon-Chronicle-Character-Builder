@@ -694,7 +694,7 @@ function deriveSpells(db, st, out) {
     } else slots = SLOT_TABLE[Math.min(20, casterLevel)] || [];
   }
   out.slots = slots;
-  out.pact = pactLevel ? { count: PACT[Math.min(pactLevel, 10)][0], level: PACT[Math.min(pactLevel, 10)][1] } : null;
+  out.pact = pactLevel ? { count: PACT[Math.min(pactLevel, 20)][0], level: PACT[Math.min(pactLevel, 20)][1] } : null;
 
   // grants from species, feats, subclasses
   const grants = [];
