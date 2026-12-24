@@ -5,13 +5,17 @@ import { CONFIG } from './config.js';
 const DB_NAME = 'halcyon-builder-cache';
 const STORE = 'files';
 
+// one connection, shared by every read and write; closed when another tab clears the cache
+// (Halcyon Desk is on the same origin and reads the same cache, so each file is downloaded once for both sites)
+let conn = null;
 function idb() {
-  return new Promise((res, rej) => {
+  conn = conn || new Promise((res, rej) => {
     const r = indexedDB.open(DB_NAME, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); conn = null; }; r.result.onclose = () => { conn = null; }; res(r.result); };
+    r.onerror = () => { conn = null; rej(r.error); };
   });
+  return conn;
 }
 async function cacheGet(key) {
   try {
@@ -30,7 +34,7 @@ async function cachePut(key, val) {
   } catch { /* storage full or private mode: ignore */ }
 }
 export async function clearCache() {
-  try { indexedDB.deleteDatabase(DB_NAME); } catch { }
+  try { const db = await conn; db?.close(); conn = null; await new Promise((res) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = () => res(); }); } catch { }
 }
 
 async function fetchJson(url, onProgress) {
