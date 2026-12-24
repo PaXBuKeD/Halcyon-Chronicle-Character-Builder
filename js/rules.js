@@ -3,7 +3,7 @@
 import { norm, key, clone, expandVersions, spellFilter, findSpell } from './data.js';
 import { LEVEL5_ITEMS } from './magicitems.js';
 import { wildShapeRules, formProblem } from './wildshape.js';
-import { choicesAt, landSpells, featChoiceDefs, featExpertiseCount, subSpellOption, replacedFeatures } from './featurechoices.js';
+import { choicesAt, landSpells, daemonSpells, featChoiceDefs, featExpertiseCount, subSpellOption, replacedFeatures } from './featurechoices.js';
 
 export const ABIL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 export const ABIL_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -747,6 +747,12 @@ function deriveSpells(db, st, out) {
     const land = row3?.lv.fc?.landType?.[0];
     landSpells(db, dsc, land, out.classLevels.Druid).forEach((x, i) => grants.push({ id: `land:${i}`, kind: 'prepared', level: x.level, owner: 'Druid', label: `Circle of the Land Spells (${land})`, fixed: [x.name] }));
   }
+  // Wizard Daemonologist (R08): both sides' leveled spells are written into the spellbook, the picked side's cantrip is always prepared
+  if (/daemonologist/i.test(out.subclasses.Wizard?._camp?.sheet || '')) {
+    const x = out.daemon = daemonSpells(db, out.subclasses.Wizard, out.levelRows.find((r) => r.clsName === 'Wizard' && r.classLevel === 3)?.lv.fc?.daemonSide?.[0], out.classLevels.Wizard);
+    for (const { name: n, level } of x.book) grants.push({ id: `daemon:book:${norm(n)}`, kind: 'known', level, owner: 'Wizard', label: 'Fair and Foul', fixed: [n] });
+    for (const n of x.cantrips) grants.push({ id: `daemon:cantrip:${norm(n)}`, kind: 'prepared', level: 3, owner: 'Wizard', label: `Fair and Foul (${x.side})`, fixed: [n] });
+  }
   const chosenGrants = st.grants || {};
   for (const g of grants) {
     if (g.fixed) g.fixed = g.fixed.map((n) => findSpell(db, n)?.name || n);
@@ -860,6 +866,7 @@ function validate(db, st, out) {
       if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เตรียม Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
     }
   }
+  if (out.daemon?.side) for (const n of out.spellcasting.find((s) => s.cls === 'Wizard')?.chosen.prepared || []) if (out.daemon.off.some((x) => norm(x) === norm(n))) I.push(`Fair and Foul: ${n} เป็น Spell ฝ่าย ${out.daemon.other} เตรียมไม่ได้ตอนเลือกฝ่าย ${out.daemon.side}`);
   for (const g of out.grants) if ((g.choose || g.from) && (g.picked?.length || 0) < g.count) I.push(`${g.label}: ยังเลือก Spell ไม่ครบ`);
   for (const o of out.optionals) if (o.chosen.length < o.count) I.push(`${o.cls}: ${o.name} ยังเลือกไม่ครบ (${o.chosen.length}/${o.count})`);
   // prerequisites of picked options (invocations...): judged at the final level of that class

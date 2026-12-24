@@ -449,7 +449,7 @@ function grantsUI(d, filter) {
   if (!gs.length) return '';
   return `<div class="grants"><b>Spell ที่ได้</b><ul>${gs.map((g) => {
     const kind = { known: 'รู้', prepared: 'เตรียมไว้เสมอ', innate: 'ร่ายได้โดยไม่ใช้ slot', expanded: 'เพิ่มในรายชื่อ Spell' }[g.kind];
-    if (g.fixed) return `<li>${esc(g.fixed[0])}${star(g.fixed[0])} <span class="muted">(${kind}, Lv ${g.level})</span></li>`;
+    if (g.fixed) return `<li>${esc(g.fixed[0])}${star(g.fixed[0])} <span class="muted">(${g.toBook ? 'ลงตำราเวทให้' : kind}, Lv ${g.level})</span></li>`;
     if (g.kind === 'expanded') return `<li class="muted">เพิ่มในรายชื่อ Spell: ${esc(prettyFilter(g.all))}</li>`;
     return `<li>เลือก ${g.count} (${esc(g.choose ? prettyFilter(g.choose).replace(/Cantrip\/?/, g.toBook ? '' : 'Cantrip/') : g.from?.join(', '))}) <span class="muted">${g.toBook ? 'เพิ่มลงตำราเวท' : kind}</span>: ${(g.picked || []).map((n) => `<b>${esc(n)}</b>${star(n)}`).join(', ') || '<i>ยังไม่เลือก</i>'} ${btn('เลือก', 'pickGrant', `data-id="${esc(g.id)}"`)}</li>`;
   }).join('')}</ul></div>`;
@@ -524,7 +524,7 @@ function choiceUI(d, row, c, p) {
       const stem = def.id.replace(/\d+$/, '');
       const earlier = def.line ? d.levelRows.filter((r) => r.index < row.index && r.clsName === row.clsName).flatMap((r) => Object.entries(r.lv.fc || {}).filter(([k]) => k !== def.id && k.replace(/\d+$/, '') === stem).flatMap(([, v]) => v || [])) : [];
       const opts = choiceOptions(def, d, db).map((o) => o.filter((x) => !earlier.includes(x) || cur.includes(x)));
-      return `<div class="pick"><b>${esc(def.feature)}</b> ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], def.optional ? `— ใช้ ${def.replaces} (PHB'24) —` : o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
+      return `<div class="pick"><b>${esc(def.feature)}</b>${star(def.feature)} ${opts.map((o, k) => `${def.labels ? esc(def.labels[k]) + ' ' : ''}${sel(`${p}.fc.${def.id}.${k}`, o, cur[k], def.optional ? `— ใช้ ${def.replaces} (PHB'24) —` : o.length ? '— เลือก —' : (def.book ? 'ยังไม่มี Spell Level นี้ในตำรา' : '— เลือก —'))}`).join(' ')}${def.note ? ` <span class="muted">${esc(def.note)}</span>` : ''}</div>`;
     }
     case 'order': return `<div class="pick"><b>${c.name}</b> ${sel(`${p}.order`, c.options, lv.order)} <span class="muted">${c.cantripBonus} ได้ Cantrip เพิ่ม 1</span></div>`;
     case 'expertise': {
@@ -1075,6 +1075,7 @@ function onClick(ev) {
     }
     const ap = R.alwaysPrepared(db, d, cls);
     if (kind === 'prepared') for (const n of ap.same.keys()) taken.add(n);
+    if (kind === 'book') for (const g of d.grants) if (g.owner === cls && g.toBook) for (const n of g.picked || []) if (!mine.has(n)) taken.add(n);
     // a cantrip the character already has from a species/feat/subclass/option can't be picked again
     if (kind === 'cantrips') for (const g of d.grants) for (const n of g.picked || []) if (db.spellByName.get(norm(n))?.level === 0 && !mine.has(n)) taken.add(n);
     openPicker({

@@ -29,6 +29,8 @@ export const FEATURE_CHOICES = [
   { id: 'genieKind', cls: 'Warlock', sub: 'Genie', level: 3, feature: "Genie's Vessel", line: 'Genie Kind', options: ['Dao', 'Djinni', 'Efreeti', 'Marid'], spellOption: true },
   { id: 'vestigeSpells', cls: 'Warlock', sub: 'Vestige', level: 3, feature: 'Vestige Spells', line: 'Vestige Spells', options: ['Life Domain', 'Light Domain', 'Trickery Domain', 'War Domain'], spellOption: true },
   { id: 'harvestAspect', cls: 'Cleric', sub: 'Harvest', level: 3, feature: 'Harvest Domain Spells', line: 'Harvest Aspect', options: ['Sowing', 'Growing', 'Reaping'], spellOption: true, note: 'เปลี่ยนได้ทุกครั้งที่จบ Short หรือ Long Rest' },
+  // Daemonologist (R08): the leveled spells of both sides go into the spellbook; the side picked gives its cantrip, always prepared
+  { id: 'daemonSide', cls: 'Wizard', sub: 'Daemonologist', level: 3, feature: 'Fair and Foul', line: 'Fair and Foul', options: ['Arch Daemon', 'Arch Seraph'], note: 'เปลี่ยนได้ทุกครั้งที่จบ Long Rest / Spell ของทั้งสองฝ่ายลงตำราเวทให้เอง ส่วน Cantrip ของฝ่ายที่เลือกเตรียมไว้ตลอดและไม่นับจำนวน (R08)' },
   // World of Warcraft optional class features: replace a PHB'24 feature when picked (left empty = the PHB'24 feature)
   { id: 'wowTotems', cls: 'Barbarian', level: 3, feature: 'Primal Knowledge หรือ Totems (WoW)', optional: true, replaces: 'Primal Knowledge', options: ['Totems'] },
   { id: 'wowPet', cls: 'Ranger', sub: 'Beast Master', level: 6, feature: 'Roving หรือ Pet Specialization (WoW)', optional: true, replaces: 'Roving', line: 'Pet Specialization', options: ['Cunning', 'Ferocity', 'Tenacity'] },
@@ -93,6 +95,12 @@ export function optionSpells(db, sc, def, v, lvl) {
   const o = (sc?.additionalSpells || []).find((x) => x.name && norm(x.name) === norm(v)); const out = [];
   for (const kind of ['known', 'prepared', 'innate']) for (const [l, list] of Object.entries(o?.[kind] || {})) if (+l <= lvl) for (const s of [].concat(list)) if (typeof s === 'string') out.push(db.spellByName?.get(norm(s.split(/[|#]/)[0]))?.name || s.split(/[|#]/)[0]);
   return out;
+}
+// Daemonologist: { side, other, book: [{name, level}] leveled spells of both sides, cantrips: of the side picked, off: leveled spells of the other side (can't be prepared) }
+export function daemonSpells(db, sc, side, lvl) {
+  const def = FEATURE_CHOICES.find((c) => c.id === 'daemonSide'); const of = (v) => optionSpells(db, sc, def, v, lvl); const cantrip = (n) => db.spellByName?.get(norm(n))?.level === 0;
+  const other = def.options.find((o) => o !== side);
+  return { side, other: side ? other : '', book: def.options.flatMap((v) => of(v).filter((n) => !cantrip(n)).map((name) => ({ name, level: [3, 5, 7, 9].find((l) => optionSpells(db, sc, def, v, l).includes(name)) || 3 }))), cantrips: side ? of(side).filter(cantrip) : [], off: side ? of(other).filter((n) => !cantrip(n)) : [] };
 }
 // The option a subclass's spell list follows (Divine Soul affinity, Genie kind), from the level where it was picked
 export function subSpellOption(st, cls) {
