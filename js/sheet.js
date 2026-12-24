@@ -336,7 +336,9 @@ export function featureNotes(db, st, d) {
     const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
     if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
       add(f.data.name, f.data.entries, `${sc._camp.name} (${row.clsName} ${row.classLevel})`);
-      for (const e of f.data.entries || []) if (e && typeof e === 'object' && e.name && e.entries) add(e.name, e.entries, sc._camp.name);
+      // a feature can hold features inside features (Spellfire Burst → Bolstering Flames)
+      const inner = (list) => { for (const e of list || []) if (e && typeof e === 'object' && e.entries) { if (e.name) add(e.name, e.entries, sc._camp.name); inner(e.entries); } };
+      inner(f.data.entries);
     }
   }
   for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name) add(e.name, e.entries, d.race._camp?.display);
