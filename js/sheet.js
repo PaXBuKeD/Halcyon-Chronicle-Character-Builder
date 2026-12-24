@@ -257,13 +257,13 @@ export function saveSuffix(db, f) {
 
 // Short text summary for the Discord ticket
 // e: the starting equipment (computeEquipment); with it the summary lists starting gear, money and the shop round
-export function summaryText(db, st, d, e) {
+export function summaryText(db, st, d, e, ac = d.ac) {
   const sp = campSpecies(db, st.species.sheet);
   const L = [];
   L.push(`**${st.name || '(ยังไม่ตั้งชื่อ)'}** — ${classString(db, st, d)} (Level ${d.level})`);
   L.push(`Species: ${st.species.sheet}${st.species.option ? ' · ' + st.species.option : ''}${st.species.version ? ' · ' + st.species.version : ''}`);
   L.push(`Background: ${st.background.sheet}`);
-  L.push(`HP ${d.hp.total} · AC ${d.ac} · Speed ${d.speed}`);
+  L.push(`HP ${d.hp.total} · AC ${ac} · Speed ${d.speed}`);
   const mi = d.level >= 5 ? magicItemOf(st) : null;
   if (mi) L.push(`Magic Item (Level 5): ${mi.display}`);
   if (d.level >= 5 && st.start5) L.push(`เริ่มที่ Level 5: +${START5.gp} GP, ${START5.dt} DT`);

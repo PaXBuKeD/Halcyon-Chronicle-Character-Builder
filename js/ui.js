@@ -718,7 +718,7 @@ function exportPanel(d) {
     ${payload.issues21?.length ? `<p class="warn">${payload.issues21.map(esc).join('<br>')}</p>` : ''}
     ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
     ${up ? '' : `<h3>สรุปสำหรับแนบ Ticket</h3>
-    <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e))}</textarea>
+    <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
     <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
