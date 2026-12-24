@@ -274,8 +274,8 @@ export function summaryText(db, st, d, e, ac = d.ac) {
   if (d.tools?.length) L.push(`Tools: ${uniq(d.tools.map((x) => x.name)).join(', ')}`);
   if (d.vehicles?.length) L.push(`Vehicles: ${uniq(d.vehicles.map((x) => x.name)).join(', ')}`);
   const m = masteryLine(db, d); if (m) L.push(m);
-  for (const p of d.subclassProfs || []) L.push(`${p.sub} (${p.cls}) ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
-  for (const p of d.multiclassProfs || []) L.push(`Multiclass ${p.cls} ได้ proficiency: ${p.items.join(', ')} (แก้ในชีทเอง)`);
+  for (const p of d.subclassProfs || []) L.push(`${p.sub} (${p.cls}) ได้ proficiency: ${p.items.join(', ')}`);
+  for (const p of d.multiclassProfs || []) L.push(`Multiclass ${p.cls} ได้ proficiency: ${p.items.join(', ')}`);
   for (const t of overflowText(spellLayout(db, d).overflow)) L.push(t);
   if (e) L.push(...gearSummary(st, e, shopState(db, st, e), d.level >= 5 && st.start5));
   if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);

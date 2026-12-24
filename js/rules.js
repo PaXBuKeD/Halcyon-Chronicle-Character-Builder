@@ -31,6 +31,14 @@ const ORDERS = {
   Cleric: { name: 'Divine Order', options: ['Protector', 'Thaumaturge'], cantripBonus: 'Thaumaturge', cell: 'C24' },
   Druid: { name: 'Primal Order', options: ['Magician', 'Warden'], cantripBonus: 'Magician', cell: 'C25' },
 };
+// Armor and weapon training that comes with the Divine Order / Primal Order choice (PHB'24)
+const ORDER_PROFS = { Protector: ['Heavy Armor', 'Martial Weapons'], Warden: ['Medium Armor', 'Martial Weapons'] };
+const orderProfs = (st) => (st.levels || []).flatMap((l) => ORDER_PROFS[l.order] || []);
+const PROF_KEY = { 'light armor': 'light', 'medium armor': 'medium', 'heavy armor': 'heavy', shield: 'shield', shields: 'shield', 'simple weapons': 'simple', 'martial weapons': 'martial' };
+/** adds 'Medium Armor', 'Martial Weapons', 'Longsword' ... to d.armorProf / d.weaponProf */
+function addProfText(out, items) {
+  for (const x of items) { const k = PROF_KEY[String(x).trim().toLowerCase()], to = ['light', 'medium', 'heavy', 'shield'].includes(k) ? out.armorProf : out.weaponProf; const v = k || String(x).trim(); if (!to.some((y) => norm(y) === norm(v))) to.push(v); }
+}
 // Artificer (EFA) plans known from Replicate Magic Item
 const ARTIFICER_PLANS = { 2: 4, 6: 5, 10: 6, 14: 7, 18: 8 };
 
@@ -431,15 +439,14 @@ export function derive(db, st) {
     const before = new Set([...armor, ...weapons]);
     addProf(i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained);
     if (i === 0) return;
-    // the sheet reads armor/weapon proficiencies from the first class only: tell the player what to add by hand
     const PRETTY = { light: 'Light Armor', medium: 'Medium Armor', heavy: 'Heavy Armor', shield: 'Shields', simple: 'Simple Weapons', martial: 'Martial Weapons' };
     const gained = [...armor, ...weapons].filter((x) => x && !before.has(x)).map((x) => PRETTY[String(x).toLowerCase()] || x);
     if (gained.length) {
       out.multiclassProfs.push({ cls: c, items: gained });
-      out.warnings.push(`Multiclass ${c} ได้ proficiency ${gained.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
     }
   });
   out.armorProf = [...armor].filter(Boolean); out.weaponProf = [...weapons].filter(Boolean); out.toolProf = [...tools].filter(Boolean);
+  addProfText(out, orderProfs(st));
 
   // skills
   const skills = {};
@@ -466,6 +473,7 @@ export function derive(db, st) {
     let dups = 0;
     for (const s0 of g.skills?.fixed || []) {
       const s = skillName(s0);
+      if (skills[s]?.prof && row.lv.old) continue; // a level read back from a sheet: what it gave is already in the sheet
       if (skills[s]?.prof && g.dup?.skills === 'expertise') { subExp.push(s); continue; }
       if (skills[s]?.prof && g.dup?.skills) { dups++; continue; }
       addSkill(s, nm, `sub:${row.clsName}:fixed`);
@@ -656,8 +664,7 @@ function fixedFeatSkills(fd) {
 }
 
 function deriveSpells(db, st, out) {
-  let casterLevel = 0; let pactLevel = 0;
-  const multi = out.classOrder.filter((c) => { const ci = casterInfo(db, getClass(db, c), out.subclasses[c]); return ci && ci.prog !== 'pact'; }).length > 1;
+  let casterLevel = 0; let pactLevel = 0; let halfLevels = 0; // PHB'24: half your levels (round up) in the Paladin and Ranger classes = one rounding, same as the sheet
   for (const c of out.classOrder) {
     const cls = getClass(db, c); const sc = out.subclasses[c];
     const lvl = out.classLevels[c];
@@ -665,8 +672,9 @@ function deriveSpells(db, st, out) {
     if (!ci) continue;
     if (ci.prog === 'pact') pactLevel += lvl;
     else if (ci.prog === 'full') casterLevel += lvl;
-    else if (ci.prog === '1/2' || ci.prog === 'artificer') casterLevel += multi ? Math.ceil(lvl / 2) : Math.ceil(lvl / 2);
-    else if (ci.prog === '1/3') casterLevel += multi ? Math.floor(lvl / 3) : Math.floor(lvl / 3);
+    else if (ci.prog === '1/2') halfLevels += lvl;
+    else if (ci.prog === 'artificer') casterLevel += Math.ceil(lvl / 2);
+    else if (ci.prog === '1/3') casterLevel += Math.floor(lvl / 3);
     const orderBonus = ORDERS[c] && st.levels.find((l) => l.cls === c && l.order === ORDERS[c].cantripBonus) ? 1 : 0;
     const chosen = { cantrips: [], prepared: [], book: [] };
     for (const row of out.levelRows.filter((r) => r.clsName === c)) for (const k of ['cantrips', 'book']) chosen[k].push(...(row.lv.spells?.[k] || []));
@@ -681,6 +689,7 @@ function deriveSpells(db, st, out) {
     };
     out.spellcasting.push(entry);
   }
+  casterLevel += Math.ceil(halfLevels / 2);
   // single class: use the class own slot table logic
   let slots = [];
   if (casterLevel > 0) {
@@ -1177,8 +1186,7 @@ function deriveProficiencies(db, st, out) {
       LC.push({ id: `${pre}|or`, label, what: 'ภาษาใดก็ได้ (แทน Skill)', count: Math.max(0, total - used), options: allLangs, shared: { total, other: used, what: ' Skill หรือภาษา' }, ...place });
     }
     if (g.proficiencies?.length) {
-      out.subclassProfs.push({ cls: row.clsName, sub: row.lv.subclass, items: g.proficiencies, row: row.index });
-      out.warnings.push(`${label} ได้ proficiency ${g.proficiencies.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
+      out.subclassProfs.push({ cls: row.clsName, sub: row.lv.subclass, items: g.proficiencies, row: row.index }); addProfText(out, g.proficiencies);
     }
   }
   // picks: keep only ones still in the options (source changed), no more than the count; C05 swap starts on the book tool
@@ -1248,6 +1256,7 @@ function weaponProfTest(db, out) {
   });
   for (const f of out.feats) for (const o of f.data?.weaponProficiencies || []) for (const [k, v] of Object.entries(o)) if (v === true) add(k);
   for (const p of out.subclassProfs || []) for (const x of p.items) add(x);
+  for (const r of out.levelRows) for (const x of ORDER_PROFS[r.lv.order] || []) add(x);
   return (w) => rules.some((r) => r(w));
 }
 // Weapon Mastery: count = the larger count of the mastery classes at their levels (PHB is silent on multiclass);

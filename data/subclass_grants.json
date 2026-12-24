@@ -14,7 +14,10 @@
    "fixed": [
     "Smith's Tools"
    ]
-  }
+  },
+  "proficiencies": [
+   "Heavy Armor"
+  ]
  },
  "Artificer|Artillerist": {
   "tools": {
@@ -30,7 +33,10 @@
    "fixed": [
     "Smith's Tools"
    ]
-  }
+  },
+  "proficiencies": [
+   "Martial Weapons"
+  ]
  },
  "Artificer|Cartographer": {
   "notes": "ถ้าถนัด Tool ข้างต้นอยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
@@ -136,7 +142,7 @@
   "notes": "Frosted Flesh: ไม่ใส่เกราะได้ AC +1 (เว็บและ Sheet คิดให้) · Resistance ต่อ Cold"
  },
  "Bard|Adventurers": {
-  "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (ดูตัวเลือกในหนังสือและจดในชีทเอง)"
+  "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (เลือกในเว็บ)"
  },
  "Bard|Dirge Singer": {
   "dup": {
@@ -163,7 +169,7 @@
   }
  },
  "Bard|Masks": {
-  "notes": "Persona Masks: เลือก 3 หน้ากากตอน L3 (เปลี่ยนได้ทุก Long Rest จดในชีทเอง)"
+  "notes": "Persona Masks: เลือก 3 หน้ากากตอน L3 (เลือกในเว็บ เปลี่ยนได้ทุก Long Rest)"
  },
  "Bard|Moon": {
   "languages": {
@@ -214,6 +220,13 @@
   "proficiencies": [
    "Medium Armor",
    "Scimitar"
+  ]
+ },
+ "Bard|Valor": {
+  "proficiencies": [
+   "Martial Weapons",
+   "Medium Armor",
+   "Shields"
   ]
  },
  "Bard|Wands": {
@@ -395,7 +408,7 @@
   }
  },
  "Fighter|Blood Hound": {
-  "notes": "Blood Strike: เลือก 3 options ตอน L3 และเพิ่มอีก 1 ตอน L5 (จดในชีทเอง)"
+  "notes": "Blood Strike: เลือก 3 options ตอน L3 และเพิ่มอีก 1 ตอน L5 (เลือกในเว็บ)"
  },
  "Fighter|Cavalier": {
   "skills": {
@@ -460,7 +473,7 @@
     "Giant"
    ]
   },
-  "notes": "เลือก Rune 2 แบบจาก Cloud, Fire, Frost, Stone (ใส่ในชีทเอง)",
+  "notes": "เลือก Rune 2 แบบจาก Cloud, Fire, Frost, Stone (เลือกในเว็บ)",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -673,7 +686,7 @@
   }
  },
  "Rogue|Misfortune Bringer": {
-  "notes": "Misfortunist: เลือก Misfortune 2 อย่างตอน L3 (จดในชีทเอง)"
+  "notes": "Misfortunist: เลือก Misfortune 2 อย่างตอน L3 (เลือกในเว็บ)"
  },
  "Rogue|Phantom": {
   "notes": "Whispers of the Dead: สกิลหรือ Tool ที่ได้หลังพัก เปลี่ยนได้ ไม่ต้องลงชีทตอนสร้าง"
@@ -808,7 +821,7 @@
   }
  },
  "Wizard|Daemonologist": {
-  "notes": "Stolen Secrets: ได้ Eldritch Invocation 1 อย่างตอน L3 (ใช้ INT แทน CHA และใช้เลเวล Wizard แทนเงื่อนไขเลเวล Warlock จดในชีทเอง)"
+  "notes": "Stolen Secrets: ได้ Eldritch Invocation 1 อย่างตอน L3 (ใช้ INT แทน CHA และใช้เลเวล Wizard แทนเงื่อนไขเลเวล Warlock เลือกในเว็บ)"
  },
  "Wizard|Enchanter": {
   "skills": {

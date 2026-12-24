@@ -287,7 +287,7 @@ function basics(d) {
       ? `<span class="pb">${btn('−', 'pb', `data-ab="${a}" data-d="-1" ${v <= 8 ? 'disabled' : ''}`)}<b class="pbv">${v}</b>${btn('+', 'pb', `data-ab="${a}" data-d="1" ${canUp ? '' : 'disabled'}`)}<span class="muted">${R.POINT_BUY_COST[v] ?? '?'} แต้ม</span></span>`
       : method === 'array' ? sel(`base.${a}`, R.STANDARD_ARRAY.filter((n) => +st.base[a] === n || R.STANDARD_ARRAY.filter((x) => x === n).length > R.ABIL.filter((k) => +st.base[k] === n).length).map(String), st.base[a], '-')
         : `<input type="number" min="3" max="20" data-path="base.${a}" value="${st.base[a]}">`;
-    return `<tr><td><b>${R.ABIL_FULL[a]}</b></td><td>${input}</td><td>${t.bg ? '+' + t.bg : ''}</td><td>${t.asi ? '+' + t.asi : ''}</td><td>${t.feat ? '+' + t.feat : ''}</td><td class="big">${t.total}</td><td>${R.fmt(t.mod)}</td></tr>`;
+    return `<tr><td><b>${R.ABIL_FULL[a]}</b></td><td>${input}</td><td class="wide">${t.bg ? '+' + t.bg : ''}</td><td class="wide">${t.asi ? '+' + t.asi : ''}</td><td class="wide">${t.feat ? '+' + t.feat : ''}</td><td class="narrow">${t.bg + t.asi + t.feat ? '+' + (t.bg + t.asi + t.feat) : ''}</td><td class="big">${t.total}</td><td>${R.fmt(t.mod)}</td></tr>`;
   }).join('');
   const cost = R.ABIL.reduce((a, k) => a + (R.POINT_BUY_COST[st.base[k]] ?? 0), 0);
   return `
@@ -299,7 +299,7 @@ function basics(d) {
   <section><h2>Ability Score</h2>
     <div class="row">${['pointbuy', 'array'].map((m) => `<label class="radio"><input type="radio" name="am" data-path="abilityMethod" value="${m}" ${method === m ? 'checked' : ''}> ${m === 'pointbuy' ? 'Point Buy (27 แต้ม)' : 'Standard Array (15, 14, 13, 12, 10, 8)'}</label>`).join('')}</div>
     ${method === 'pointbuy' ? `<p>ใช้ไป <b>${cost}</b>/27 แต้ม · เหลือ <b class="${27 - cost ? 'warn' : 'ok'}">${27 - cost}</b> แต้ม <span class="muted">(ค่า 8–15)</span></p>` : ''}
-    <table class="tbl"><tr><th></th><th>ค่าเริ่มต้น</th><th>Background</th><th>ASI</th><th>Feat</th><th>รวม</th><th>Mod</th></tr>${rows}</table>
+    <table class="tbl abtable"><tr><th></th><th>ค่าเริ่มต้น</th><th class="wide">Background</th><th class="wide">ASI</th><th class="wide">Feat</th><th class="narrow">เพิ่ม</th><th>รวม</th><th>Mod</th></tr>${rows}</table>
     <p class="muted">Species ไม่ให้ค่า Ability Score เพิ่ม (กฎแคมเปญ) ค่าที่เพิ่มจาก Background เลือกในหน้า Background ค่าไหนเกิน 20 ไม่ได้</p>
   </section>`;
 }
@@ -522,7 +522,7 @@ function levelCard(d, row) {
   const sg = R.subclassGrants(db, lv.cls, lv.subclass);
   if (sg) {
     const sp = d.subclassProfs.find((x) => x.row === i);
-    if (sp) h += `<p class="warn">${esc(lv.subclass)} ได้ proficiency: ${esc(sp.items.join(', '))} (ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง)</p>`;
+    if (sp) h += `<p class="muted">${esc(lv.subclass)} ได้ proficiency: ${esc(sp.items.join(', '))}</p>`;
     if (sg.notes) h += `<p class="muted">หมายเหตุ ${esc(lv.subclass)}: ${esc(sg.notes)}</p>`;
   }
   return h + '</div>';
