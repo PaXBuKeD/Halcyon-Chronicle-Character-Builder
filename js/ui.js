@@ -186,10 +186,10 @@ function landing() {
     </div>
     ${CONFIG.levelup === false ? `<div class="choice"><h3>🛠️ เล่นตัวละครที่มี Sheet แล้ว <span class="tag">Beta</span></h3>
       <p>ใช้เว็บ <b>Halcyon Desk</b> อัปเลเวล, เตรียม Spell และเปลี่ยนตัวเลือกตอน Rest, ซื้อขายของ และ Rebuild แล้วเว็บเขียนลง Sheet ให้</p>
-      <p class="muted">สำหรับตัวละครที่ผ่านการตรวจแล้วและใช้ GSheet 2.1 เข้าสู่ระบบด้วย Discord หรือเปิดจากลิงก์บนการ์ดหัวโพสต์ของตัวละคร</p>
+      <p class="muted">สำหรับตัวละครที่ผ่านการตรวจแล้ว เข้าสู่ระบบด้วย Discord หรือเปิดจากลิงก์บนการ์ดหัวโพสต์ของตัวละคร ถ้ายังใช้ Sheet รุ่นเก่า ให้ Tally อัปเดตเป็น GSheet 2.1 ในไฟล์เดิมได้ (แนะนำให้สำรอง Sheet ไว้ก่อน)</p>
       <a class="btnlink primary" href="${CONFIG.links.desk}">เปิด Halcyon Desk →</a>
       <p class="warn">⚠ อยู่ในช่วง Beta ใช้ได้แต่อาจมี Bug ตรวจ Sheet หลังบันทึกทุกครั้ง ถ้าพบ Bug <a href="${CONFIG.links.bugs}" target="_blank" rel="noopener">รายงานได้เสมอ</a></p>
-      <p class="muted">ไม่ใช้เว็บก็ได้ แก้ใน Sheet เองแล้วพิมพ์ <code>!update</code> ใน Discord (Sheet รุ่นเก่าใช้วิธีนี้)</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
+      <p class="muted">ไม่ใช้เว็บก็ได้ แก้ใน Sheet เองแล้วพิมพ์ <code>!update</code> ใน Discord</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
       <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>

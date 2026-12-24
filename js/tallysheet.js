@@ -64,7 +64,7 @@ export function cardHtml(url, name, copyUrl) {
   const done = d ? `<div class="note" role="status"><p class="ok"><b>✔ Tally กรอก ${esc(d.sheet?.name || name)} ลง Sheet แล้ว</b>${d.sheet ? ` · ${esc(d.sheet.cls)} · HP ${esc(d.sheet.hp)} · AC ${esc(d.sheet.ac)}` : ''}</p>
     ${d.open === false ? '<p class="warn">ยังเปิดดูด้วยลิงก์ไม่ได้: ใน Sheet กด Share แล้วตั้ง General access เป็น <b>Anyone with the link (Viewer)</b> ไม่อย่างนั้น DM และ Avrae จะเปิดไม่ได้</p>' : ''}
     <p><a class="btnlink" href="${esc(d.link)}" target="_blank" rel="noopener">เปิด Sheet</a> ${btn('📋 คัดลอกข้อความสำหรับ Ticket', 'tallyCopy', 'primary')}</p>
-    <ol class="howto"><li>ตรวจ Sheet อีกรอบ แล้วเปิด Ticket ใน #character-registry วางข้อความที่คัดลอกไว้ พร้อมประวัติของตัวละคร</li><li>พิมพ์ <code>!import ${esc(d.link)}</code> ใน Discord ให้ Avrae รู้จักตัวละคร</li></ol></div>` : '';
+    <ol class="howto"><li>ตรวจ Sheet อีกรอบ แล้วเปิด Ticket ใน #character-registry วางข้อความที่คัดลอกไว้ พร้อมประวัติของตัวละคร</li><li>พิมพ์ <code>!import ${esc(d.link)}</code> ใน Discord ให้ Avrae รู้จักตัวละคร</li></ol><p class="muted">ถ้ารูปตกแต่งใน Sheet ไม่ขึ้น เปิด Sheet ในคอมพิวเตอร์แล้วกด Allow access ที่แถบด้านบน 1 ครั้ง</p></div>` : '';
   return `<div class="card"><h3>📄 ให้ Tally ทำ Sheet ให้ <span class="tag">Beta</span></h3>
     <ol class="howto">
       <li><a class="btnlink" href="${esc(copyUrl)}" target="_blank" rel="noopener">ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">Sheet จะอยู่ใน Google Drive ของคุณ</span></li>
