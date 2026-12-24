@@ -883,7 +883,7 @@ function shopPanel(d) {
 function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail }) {
   const m = $('#modal');
   // a pick made before the class or level changed may no longer be on the list
-  const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = chosen[0] || null;
+  const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = (innerWidth > 700 && chosen[0]) || null; // phones show one half at a time: start on the list
   let grp = ''; const fsel = {}; let fopen = false;
   const facetVals = (i, name) => [].concat(i.f?.[name] ?? []);
   const hasGroups = new Set(items.map((i) => i.group).filter(Boolean)).size > 1;
