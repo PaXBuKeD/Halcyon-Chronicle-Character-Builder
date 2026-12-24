@@ -15,6 +15,7 @@ import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, l
 import { readPlayerCells } from './sheetread.js';
 import { buildV4Payload } from './sheetv4.js';
 import { build21Payload } from './sheet21.js';
+import * as T from './tallysheet.js';
 import { summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
@@ -29,12 +30,15 @@ export function start(database) {
   db = database;
   try { st = JSON.parse(localStorage.getItem(LS)) || R.newCharacter(); } catch { st = R.newCharacter(); }
   st = migrate(st);
+  const back = T.takeLogin(); if (back && st.levels.length) tab = 'export'; // back from the Discord login
   importFromHash();
   document.body.addEventListener('click', onClick);
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
   render();
+  T.whoami().then(() => { showWho(); if (tab === 'export') render(); });
 }
+const showWho = () => { const w = $('#who'); if (w) w.innerHTML = T.headHtml(); };
 function migrate(o) {
   const n = R.newCharacter();
   o = { ...n, ...o, details: { ...n.details, ...(o.details || {}) }, prepared: { ...(o.prepared || {}) } };
@@ -717,7 +721,7 @@ function exportPanel(d) {
     <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
-    <p class="muted">ไฟล์เดียวใช้ได้ทั้งสองที่: นำเข้า Sheet และเปิดกลับมาในเว็บนี้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
+    <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
     ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
     ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}</section>`;
 }
@@ -758,13 +762,13 @@ function sheetForms(payload) {
   }
   // writing sheets is switched off while the sheet is rebuilt (CONFIG.sheetWrite: false): summary + file only
   if (use21()) {
-    h += `<div class="card"><h3>📄 ลงตัวละครใน Google Sheet</h3>
+    h += `${CONFIG.tallyApi ? T.cardHtml(st.tallyUrl, st.name, CONFIG.links?.sheet21Copy) : ''}<details class="card"${CONFIG.tallyApi ? '' : ' open'}><summary>วิธีสำรอง: นำเข้าไฟล์ .json เอง</summary>
       <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
       <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
       <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
       <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
       <li>ส่งลิงก์ Sheet พร้อมสรุป Ticket ด้านล่างให้ DM</li></ol>
-      <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></div>`;
+      <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></details>`;
     return h;
   }
   if (CONFIG.sheetWrite === false) {
@@ -805,6 +809,21 @@ function sheetForms(payload) {
   return h;
 }
 
+async function tallyFill(link, again) {
+  const t = T.tally; if (t.busy) return;
+  st.tallyUrl = link; save(); t.err = ''; t.busy = true; render();
+  try { const d = R.derive(db, st); t.done = await T.fill(link, build21Payload(db, st, d, computeEquipment(d)), again); }
+  catch (e) {
+    if (e.code === 'ask_again') {
+      t.busy = false; render();
+      if (confirm('Sheet นี้ Tally เคยกรอกให้คุณแล้ว กรอกใหม่ด้วยข้อมูลล่าสุดในเว็บ?\n\nช่องที่เว็บกรอกไว้จะถูกเขียนทับ รวมถึงที่คุณแก้เองในช่องเหล่านั้น ช่องอื่นไม่เปลี่ยน')) return tallyFill(link, true);
+      return;
+    }
+    t.err = e.message; t.done = null; if (!e.code) console.error(e);
+  } finally { t.busy = false; }
+  showWho(); render();
+}
+
 // ---------- shop (R04) ----------
 function shopPanel(d) {
   const e = computeEquipment(d);
@@ -830,7 +849,7 @@ function shopPanel(d) {
     if (CONFIG.webAppUrl && CONFIG.discordPost && CONFIG.levelup !== false) {
       h += `<p class="muted">Tally จะโพสต์สรุปนี้ลง thread ให้เองหลังลง Sheet: ใส่ลิงก์ thread ที่แท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'}</p>`;
     }
-    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ${use21() ? 'ตอนนำเข้าไฟล์ตัวละครใน Sheet' : st.mode === 'levelup' ? 'ตอนกด "อัปเดต Sheet เดิม"' : 'ตอนกดสร้าง Sheet'}</p></section>`;
+    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ${use21() ? 'ตอนให้ Tally กรอก Sheet หรือนำเข้าไฟล์' : st.mode === 'levelup' ? 'ตอนกด "อัปเดต Sheet เดิม"' : 'ตอนกดสร้าง Sheet'}</p></section>`;
   }
   return h;
 }
@@ -1201,6 +1220,11 @@ function onClick(ev) {
   if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
+  if (a === 'tallyLogin') { save(); T.login(); return; }
+  if (a === 'tallyLogout') { T.logout(); showWho(); render(); return; }
+  if (a === 'tallyBot') { Promise.resolve(navigator.clipboard?.writeText(T.tally.bot)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'ลากเลือกแล้วคัดลอกเอง'; }); return; }
+  if (a === 'tallyCopy') { Promise.resolve(navigator.clipboard?.writeText(`${T.tally.done.link}\n\n${$('#summary')?.value || ''}`)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'คัดลอกไม่ได้ ใช้ลิงก์และสรุปด้านล่าง'; }); return; }
+  if (a === 'tallyFill') { tallyFill($('#tallylink')?.value.trim() || ''); return; }
   if (a === 'copySummary') {
     const fallback = () => { const t = $('#summary'); t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
     try { Promise.resolve(navigator.clipboard.writeText($('#summary').value)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
@@ -1226,7 +1250,7 @@ function onClick(ev) {
       });
     return;
   }
-  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; save(); tab = 'basics'; render(); } }
+  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; T.tally.done = null; T.tally.err = ''; save(); tab = 'basics'; render(); } }
 }
 
 // open a character from a .json file's text or a code from an old-menu sheet (HC1:… or JSON)

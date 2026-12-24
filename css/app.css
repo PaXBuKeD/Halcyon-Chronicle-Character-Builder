@@ -271,3 +271,7 @@ form.inline{display:inline}
 .btnlink{display:inline-block;padding:4px 10px;border:1px solid currentColor;border-radius:6px;text-decoration:none}
 .oldsheet textarea{width:100%;margin:6px 0;font-size:12px}
 .card.note{border-left:4px solid var(--accent,#e08a3c)}
+
+.headright{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}#who button{font-size:13px}
+.card code{overflow-wrap:anywhere}
+#tallylink{width:100%;max-width:560px}
