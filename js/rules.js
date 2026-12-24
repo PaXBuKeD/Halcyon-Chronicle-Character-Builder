@@ -175,6 +175,41 @@ function clearGrants(st, slot) {
   clearPicks(st, `feat:${slot}|`);
 }
 
+// Changing the class of one level shifts the class levels of the rows after it. What was picked belongs to "Fighter 4",
+// not to the 4th row, so it moves along with its class level; what no longer has a place is dropped instead of
+// staying hidden and still counting (an ASI on a level that has none, a subclass picked at the wrong level...)
+export function changeLevelClass(db, st, i, cls) {
+  const ids = (list) => { const n = {}; return list.map((c) => `${c}|${(n[c] = (n[c] || 0) + 1)}`); };
+  const old = st.levels; const next = old.map((l, j) => (j === i ? cls : l.cls)); const k0 = ids(old.map((l) => l.cls)); const k1 = ids(next);
+  st.levels = next.map((c, j) => { const from = c ? k0.indexOf(k1[j]) : -1; return from >= 0 ? { ...old[from], cls: c } : { cls: c }; });
+  for (const k of ['grants', 'tools', 'langs']) {
+    if (!st[k]) continue; const out = {};
+    for (const [id, v] of Object.entries(st[k])) { const m = /^feat:(L|FS)(\d+)(\|.*)$/.exec(id); if (!m) { out[id] = v; continue; } const to = k1.indexOf(k0[m[2] - 1]); if (to >= 0) out[`feat:${m[1]}${to + 1}${m[3]}`] = v; }
+    st[k] = out;
+  }
+  pruneLevels(db, st);
+}
+export function pruneLevels(db, st) {
+  for (let pass = 0; pass < 3; pass++) {
+    const d = derive(db, st); let cut = false;
+    const drop = (o, k) => { if (o && k in o) { delete o[k]; cut = true; } };
+    const trim = (o, k, n) => { if (!o?.[k]) return; if (!n) drop(o, k); else if (o[k].length > n) { o[k] = o[k].slice(0, n); cut = true; } };
+    for (const row of d.levelRows) {
+      const lv = st.levels[row.index]; const ch = levelChoices(db, st, d, row); const of = (t) => ch.find((c) => c.type === t);
+      for (const k of ['skills', 'expertise', 'mastery', 'bonusSkills', 'subSkills', 'subDupSkills', 'subExpertise']) trim(lv, k, of(k)?.count);
+      if (!of('order')) drop(lv, 'order');
+      if (!of('subclass')) drop(lv, 'subclass');
+      if (!of('asi') && lv.asi) { drop(lv, 'asi'); clearGrants(st, `L${row.charLevel}`); }
+      if (!of('fightingStyle') && lv.fightingStyle) { drop(lv, 'fightingStyle'); drop(lv, 'fsChoices'); clearGrants(st, `FS${row.charLevel}`); }
+      const defs = new Set(ch.filter((c) => c.type === 'featureChoice').map((c) => c.def.id));
+      for (const id of Object.keys(lv.fc || {})) if (!defs.has(id)) drop(lv.fc, id);
+      for (const n of Object.keys(lv.options || {})) trim(lv.options, n, ch.find((c) => c.type === 'optional' && c.name === n)?.count);
+      const sp = of('spells'); if (lv.spells) { trim(lv.spells, 'cantrips', sp?.cantrips); trim(lv.spells, 'book', sp?.book); }
+    }
+    if (!cut) break;
+  }
+}
+
 // Fighting styles only a Paladin (FS:P) or Ranger (FS:R) may take
 export function fsAllowed(fd, clsName) {
   const cat = [].concat(fd?.category || []);
@@ -807,7 +842,7 @@ function validate(db, st, out) {
   st.levels.forEach((l, i) => { if (!l.cls) I.push(`Level ${i + 1}: ยังไม่ได้เลือก Class`); });
   if (st.levels.length >= 5 && !st.rebuild) {
     const mi = LEVEL5_ITEMS.find((x) => x.name === st.magicItem?.name);
-    if (!mi) I.push('Level 5: ยังไม่ได้เลือก Magic Item (แท็บอุปกรณ์)');
+    if (!mi) I.push('Level 5: ยังไม่ได้เลือก Magic Item');
     else if (mi.weapon && !st.magicItem.weapon) I.push('Magic Item: ยังไม่ได้เลือกอาวุธที่เป็น +1');
   }
   const sp = out.race?._camp;
@@ -872,7 +907,7 @@ function validate(db, st, out) {
       if (s.chosen.book.length < s.bookMax) I.push(`${s.cls}: Spell ในตำราเวทยังไม่ครบ (${s.chosen.book.length}/${s.bookMax})`);
     }
     if (s.preparedMax) {
-      if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ที่เตรียมยังไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax}) ไปที่แท็บเตรียม Spell`);
+      if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ที่เตรียมยังไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax})`);
       if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เตรียม Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
     }
   }

@@ -150,21 +150,28 @@ function loreCard(kind, camp, rulesHtml, rulesLabel = 'กฎจากหนั�
 }
 
 // Which page each open issue is fixed on (the step bar counts them; the sidebar list jumps there)
-function issueTab(t, mode) {
+const SLOT_TAB = { bg: 'background', species: 'species' };
+const OWNER_TAB = { bg: 'background', Background: 'background', species: 'species', Species: 'species' };
+// the step that holds the control for this to-do item (a feat from the Background is answered on the Background step)
+function issueTab(t, mode, d) {
   const lv = mode === 'levelup' ? 'levelup' : 'levels';
+  if (/Magic Item/.test(t)) return 'equipment';
   if (/เตรียม/.test(t)) return 'prepare';
   if (mode === 'levelup') return lv;
-  if (/^Point Buy|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
+  if (/^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
   if (/^Species|^ภาษา|Size|เลือก Species/.test(t)) return 'species';
-  if (/^Background|เลือก Background/.test(t)) return 'background';
-  return lv;
+  if (/^Background|เลือก Background|\(Background\)/.test(t)) return 'background';
+  const by = (label) => label && t.startsWith(label + ':');
+  const feat = (d.feats || []).find((f) => SLOT_TAB[f.slot] && by(f.name)); if (feat && !/Spell ไม่ครบ/.test(t)) return SLOT_TAB[feat.slot];
+  const open = [...(d.grants || []).filter((g) => !g.fixed), ...(d.toolChoices || []), ...(d.langChoices || [])].find((x) => by(x.label) && (x.picked || []).length < x.count);
+  return (open && (OWNER_TAB[open.owner] || SLOT_TAB[open.slot])) || lv;
 }
 function todoByTab(d, mode) {
   const out = {};
-  for (const t of d.issues) (out[issueTab(t, mode)] = out[issueTab(t, mode)] || []).push(t);
+  for (const t of d.issues) { const k = issueTab(t, mode, d); (out[k] = out[k] || []).push(t); }
   return out;
 }
-const TAB_NAMES = { basics: 'ข้อมูลและ Ability', species: 'Species', background: 'Background', levels: 'Class และ Level', levelup: 'อัปเลเวล', prepare: 'เตรียม Spell' };
+const TAB_NAMES = { basics: 'ข้อมูลและ Ability', species: 'Species', background: 'Background', levels: 'Class และ Level', levelup: 'อัปเลเวล', prepare: 'เตรียม Spell', equipment: 'อุปกรณ์' };
 
 // ---------- modes: create a new character / level up one that already has a sheet ----------
 // st.mode: 'create' | 'levelup'. Older saves with content count as 'create'. st.lockedLevels: levels already on the sheet.
@@ -875,7 +882,8 @@ function shopPanel(d) {
 // items: {id, label, labelHtml?, sub?, group?, f?: {Facet: value|[values]}, disabled?}
 function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail }) {
   const m = $('#modal');
-  let chosen = [...selected]; let q = ''; let focus = selected[0] || null;
+  // a pick made before the class or level changed may no longer be on the list
+  const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = chosen[0] || null;
   let grp = ''; const fsel = {}; let fopen = false;
   const facetVals = (i, name) => [].concat(i.f?.[name] ?? []);
   const hasGroups = new Set(items.map((i) => i.group).filter(Boolean)).size > 1;
@@ -944,6 +952,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
       drawList(); drawRight();
     }
   };
+  m.onkeydown = (ev) => { if (ev.key === 'Escape') { m.hidden = true; m.classList.remove('showdetail'); } };
   drawFilters(); drawList(); drawRight(); qi.focus();
 }
 
@@ -1068,6 +1077,7 @@ function onClick(ev) {
       onDone: ([id]) => update((s) => {
         if (s.levels[i].subclass !== id) { delete s.levels[i].subSkills; delete s.levels[i].subExpertise; R.clearPicks(s, `sub:${cls}|`); }
         s.levels[i].subclass = id;
+        R.pruneLevels(db, s); // options and feature choices of the subclass picked before
       }),
     });
   }
@@ -1317,6 +1327,8 @@ function onChange(ev) {
   if (t.dataset.path) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
+      const m = p.match(/^levels\.(\d+)\.cls$/);
+      if (m) { R.changeLevelClass(db, s, +m[1], v); return; }
       setPath(s, p, v);
       if (p === 'background.asiMode') s.background.asi = {};
       if (p === 'abilityMethod') s.base = v === 'array' ? { str: '', dex: '', con: '', int: '', wis: '', cha: '' } : { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
@@ -1324,8 +1336,6 @@ function onChange(ev) {
         const sp = R.campSpecies(db, s.species.sheet);
         if (sp?.chooseVersion) { const vv = R.speciesVersions(db, sp).find((x) => norm(x._versionName).includes(norm(v.split(' ')[0]))); if (vv) s.species.version = vv._versionName; }
       }
-      const m = p.match(/^levels\.(\d+)\.cls$/);
-      if (m) { const i = +m[1]; s.levels[i] = { cls: v }; }
       if (/\.asi\.mode$/.test(p)) { const base = p.replace(/\.mode$/, ''); const o = getPath(s, base); setPath(s, base, { mode: v }); }
     });
   }
