@@ -4,6 +4,7 @@
 // Cells a formula sits in are never written (the sheet's import menu also skips them).
 import { buildSheetPayload, featureNotes } from './sheet.js';
 import { START5 } from './magicitems.js';
+import { ABIL_FULL } from './rules.js';
 import { featureGroups, layoutFeatures, defenses } from './sheetv4.js';
 
 
@@ -54,7 +55,8 @@ export function build21Payload(db, st, d, equip) {
   for (const o of d.optionals || []) if (/invocation/i.test(o.name || '')) for (const x of o.chosen || []) inv.add(low(String(x).replace(/^[^:]+:\s*/, '')));
   v.AR60 = [...feats].filter(Boolean).map((x) => `feat: ${x}`).join(' ');
   v.AR61 = [...inv].filter(Boolean).map((x) => `invocation: ${x}`).join(' ');
-  v.AR62 = [...fs].filter(Boolean).map((x) => `fighting style: ${x}`).join(' ');
+  // the sheet looks for the word "defense": Prone Defense must not count as Defense (+1 AC)
+  v.AR62 = [...fs].filter((x) => x && !(/defense/.test(x) && x !== 'defense')).map((x) => `fighting style: ${x}`).join(' ');
 
   // how many languages the web gave (R45 Common + R46:R56): the sheet's "SELECT n MORE / TOO MANY" hint (R57) counts against it
   v.AS57 = 1 + [...Array(11).keys()].filter((i) => v[`R${46 + i}`]).length;
@@ -65,7 +67,15 @@ export function build21Payload(db, st, d, equip) {
   // read them from text in Additional!AR80 (added into its AR79 list)
   const def = defenses(db, st, d);
   const add = { ...p.cells.Additional };
-  const dtext = [...def.resist.map((x) => `resistance to ${x.toLowerCase()} damage`), ...def.immune.map((x) => `immunity to ${x.toLowerCase()} damage`), ...def.vuln.map((x) => `vulnerability to ${x.toLowerCase()} damage`)];
+  // ability scores: the sheet adds Primal Champion (Barbarian 20) to STR and CON by itself and stops every other score at 20.
+  // A higher score (Epic Boon, Body and Mind) is given as text its score formulas read
+  const over = [];
+  for (const [a, cell] of Object.entries({ str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' })) {
+    const t = d.ab[a]; const own = t.top && (a === 'str' || a === 'con');
+    if (own) v[cell] = t.total - t.top;
+    if (t.total > (own ? 24 : 20)) over.push(`${ABIL_FULL[a].toLowerCase()} score changes to ${t.total}`);
+  }
+  const dtext = [...def.resist.map((x) => `resistance to ${x.toLowerCase()} damage`), ...def.immune.map((x) => `immunity to ${x.toLowerCase()} damage`), ...def.vuln.map((x) => `vulnerability to ${x.toLowerCase()} damage`), ...over];
   if (dtext.length) add.AR80 = dtext.join('~');
 
   const issues = [];

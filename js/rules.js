@@ -572,11 +572,17 @@ function sumAbilities(st, rows, feats, before) {
   for (const a of ABIL) {
     const t = ab[a];
     t.feat += t.high;
-    t.total = Math.min(t.high ? 30 : 20, Math.min(20, t.base + t.bg + t.asi + t.feat - t.high) + t.high);
+    // a score read back from a sheet already holds everything taken before (Epic Boon 22): it is its own cap
+    const cap = st.abilityMethod === 'sheet' ? Math.max(20, t.base) : 20;
+    t.total = Math.min(t.high ? 30 : cap, Math.min(cap, t.base + t.bg + t.asi + t.feat - t.high) + t.high);
+    // Primal Champion (Barbarian 20), Body and Mind (Monk 20): +4, maximum 25
+    const was = t.total; if (CAPSTONE[a] && rows.filter((r) => r.clsName === CAPSTONE[a] && r.charLevel < before).length >= 20) t.total = Math.max(was, Math.min(25, was + 4));
+    t.top = t.total - was;
     t.mod = mod(t.total);
   }
   return ab;
 }
+const CAPSTONE = { str: 'Barbarian', con: 'Barbarian', dex: 'Monk', wis: 'Monk' };
 // Scores just before the character reaches `charLevel` (multiclass and feat prerequisites)
 export function abilitiesBefore(db, st, d, charLevel) {
   return sumAbilities(st, d.levelRows, d.feats, charLevel);
