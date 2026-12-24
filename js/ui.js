@@ -184,9 +184,12 @@ function landing() {
       ${has && (st.mode !== 'levelup' || CONFIG.levelup === false) ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
       <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
     </div>
-    ${CONFIG.levelup === false ? `<div class="choice"><h3>📄 ตัวละครที่มี Sheet แล้ว</h3>
-      <p>ระหว่างเล่น แก้ใน Google Sheet ของตัวละครเอง (เตรียม Spell, ของ, เงิน, Wild Shape) แล้วพิมพ์ <code>!update</code> ใน Discord ให้ Avrae อ่าน Sheet ใหม่</p>
-      <p class="muted">เว็บนี้ใช้สร้างตัวละครใหม่อย่างเดียว</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
+    ${CONFIG.levelup === false ? `<div class="choice"><h3>🛠️ เล่นตัวละครที่มี Sheet แล้ว <span class="tag">Beta</span></h3>
+      <p>ใช้เว็บ <b>Halcyon Desk</b> อัปเลเวล, เตรียม Spell และเปลี่ยนตัวเลือกตอน Rest, ซื้อขายของ และ Rebuild แล้วเว็บเขียนลง Sheet ให้</p>
+      <p class="muted">สำหรับตัวละครที่ผ่านการตรวจแล้วและใช้ GSheet 2.1 เข้าสู่ระบบด้วย Discord หรือเปิดจากลิงก์บนการ์ดหัวโพสต์ของตัวละคร</p>
+      <a class="btnlink primary" href="${CONFIG.links.desk}">เปิด Halcyon Desk →</a>
+      <p class="warn">⚠ อยู่ในช่วง Beta ใช้ได้แต่อาจมี Bug ตรวจ Sheet หลังบันทึกทุกครั้ง ถ้าพบ Bug <a href="${CONFIG.links.bugs}" target="_blank" rel="noopener">รายงานได้เสมอ</a></p>
+      <p class="muted">ไม่ใช้เว็บก็ได้ แก้ใน Sheet เองแล้วพิมพ์ <code>!update</code> ใน Discord (Sheet รุ่นเก่าใช้วิธีนี้)</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
       <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
       <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
       <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
@@ -209,7 +212,7 @@ function wildShapeCard(d) {
   const ws = d.wildShape; if (!ws) return '';
   const list = ws.chosen.map((n, i) => { const p = formProblem(ws.forms[i], ws); return `<span class="chip">${esc(n)}${p ? ` <span class="warn">(${esc(p)})</span>` : ''}</span>`; }).join(' ');
   return `<div class="card"><div class="cardhead"><b>Wild Shape: Beast form ที่รู้</b> <span class="muted">Druid ${ws.druidLevel} · ${ws.chosen.length}/${ws.count} form · CR สูงสุด ${crText(ws.maxCR)}${ws.moon ? ' (Circle of the Moon)' : ''} · ${ws.fly ? 'บินได้' : 'ห้ามมี Fly Speed'}</span></div>
-    <p class="muted">เลือกจาก Beast ใน Monster Manual (2025) ไม่นับ Swarm เปลี่ยนได้ 1 form ทุกครั้งที่จบ Long Rest (มาแก้ที่นี่แล้วอัปเดต Sheet)</p>
+    <p class="muted">เลือกจาก Beast ใน Monster Manual (2025) ไม่นับ Swarm เปลี่ยนได้ 1 form ทุกครั้งที่จบ Long Rest (ระหว่างเล่นเปลี่ยนใน Halcyon Desk ได้)</p>
     <div>${list || '<span class="warn">ยังไม่ได้เลือก</span>'}</div>${btn('เลือก Beast form', 'pickWildShape')}</div>`;
 }
 function levelupPanel(d) {

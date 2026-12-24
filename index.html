@@ -6,7 +6,7 @@
 <title>Halcyon Chronicles · Character Builder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=1">
 </head>
 <body>
 <header>
@@ -28,6 +28,33 @@
 </main>
 <div id="modal" hidden></div>
 <footer>ข้อมูลกฎโหลดตอนเปิดหน้าเว็บ เว็บนี้ไม่ได้เก็บเนื้อหาจากหนังสือไว้ · ตัวเลือกกรองตามหนังสือและกติกาของแคมเปญ</footer>
-<script type="module" src="js/main.js"></script>
+<script type="importmap">
+{
+ "imports": {
+  "./js/card.js": "./js/card.js?v=1",
+  "./js/config.js": "./js/config.js?v=1",
+  "./js/data.js": "./js/data.js?v=1",
+  "./js/equip.js": "./js/equip.js?v=1",
+  "./js/featurechoices.js": "./js/featurechoices.js?v=1",
+  "./js/filters.js": "./js/filters.js?v=1",
+  "./js/header.js": "./js/header.js?v=1",
+  "./js/lore.js": "./js/lore.js?v=1",
+  "./js/magicitems.js": "./js/magicitems.js?v=1",
+  "./js/render.js": "./js/render.js?v=1",
+  "./js/rules.js": "./js/rules.js?v=1",
+  "./js/sheet.js": "./js/sheet.js?v=1",
+  "./js/sheet21.js": "./js/sheet21.js?v=1",
+  "./js/sheetread.js": "./js/sheetread.js?v=1",
+  "./js/sheetv4.js": "./js/sheetv4.js?v=1",
+  "./js/shop.js": "./js/shop.js?v=1",
+  "./js/tally.js": "./js/tally.js?v=1",
+  "./js/tallysheet.js": "./js/tallysheet.js?v=1",
+  "./js/ui.js": "./js/ui.js?v=1",
+  "./js/wildshape.js": "./js/wildshape.js?v=1",
+  "./js/wrap.js": "./js/wrap.js?v=1"
+ }
+}
+</script>
+<script type="module" src="js/main.js?v=1"></script>
 </body>
 </html>
