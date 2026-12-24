@@ -160,11 +160,11 @@ export function itemNote(db, name, src) {
   const head = [kind, costLine(gun?.cp ?? it.value, it.weight)].filter(Boolean).join('\n');
   if (head) L.push(head);
   if (it.weapon || it.dmg1) {
-    const props = (it.property || []).map((p) => { const k = String(p).split('|')[0]; return k === 'V' && it.dmg2 ? `Versatile (${it.dmg2})` : k === 'T' || k === 'A' ? `${PROP[k]}${it.range ? ` (Range ${it.range})` : ''}` : PROP[k] || k; });
+    const props = (it.property || []).map((p) => { if (p?.uid) { const c = p.uid.split('|')[0]; return `${PROP[c] || c}${p.note ? ` (${p.note})` : ''}`; } const k = String(p).split('|')[0]; return k === 'V' && it.dmg2 ? `Versatile (${it.dmg2})` : k === 'T' || k === 'A' ? `${PROP[k]}${it.range ? ` (Range ${it.range})` : ''}` : PROP[k] || k; });
     L.push(`${it.weaponCategory ? it.weaponCategory[0].toUpperCase() + it.weaponCategory.slice(1) + ' ' : ''}Weapon · ${it.dmg1 || ''} ${DMG[it.dmgType] || ''}`.trim());
     if (props.length) L.push(`Properties: ${props.join(', ')}${it.range && !(it.property || []).some((p) => /^[TA]\|/.test(String(p)) || /^[TA]$/.test(String(p))) ? ` · Range ${it.range}` : ''}${it.reload ? ` · Reload ${it.reload}` : ''}`);
     if (it.mastery?.length) {
-      const m = String(it.mastery[0]).split('|')[0];
+      const m = String(it.mastery[0]?.uid || it.mastery[0]).split('|')[0];
       const md = (db.raw.itemMastery || []).find((x) => x.name === m && x.source === 'XPHB');
       L.push(`Mastery: ${m}${md ? '. ' + entriesToText(md.entries) : ''}`);
     }

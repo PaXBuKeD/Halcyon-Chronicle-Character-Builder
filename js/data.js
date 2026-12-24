@@ -110,6 +110,22 @@ function resolveCopy(ent, list, keyFn, depth = 0) {
   return out;
 }
 
+// Item texts the data keeps elsewhere: "{#itemEntry Potion of Resistance|XDMG}" points at a shared template
+// (raw.itemEntry) filled with the item's own fields, e.g. its damage type
+export function fillItemText(db) {
+  const tpl = new Map((db.raw.itemEntry || []).map((e) => [`${e.name}|${e.source}`.toLowerCase(), e.entriesTemplate]));
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const fill = (t, it) => t.replace(/\{\{(?:\w+ )?item\.(\w+)\}\}/g, (_, k) => [].concat(it[k] ?? []).filter((x) => typeof x === 'string').map((x) => (k === 'resist' ? cap(x) : x)).join(', '));
+  const walk = (x, it) => (typeof x === 'string' ? fill(x, it) : Array.isArray(x) ? x.map((y) => walk(y, it)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v, it)])) : x);
+  for (const it of db.items) {
+    if (!it.entries?.some((e) => typeof e === 'string' && e.startsWith('{#itemEntry '))) continue;
+    it.entries = it.entries.flatMap((e) => {
+      const m = typeof e === 'string' && /^\{#itemEntry ([^|}]+)(?:\|([^}]+))?\}$/.exec(e);
+      const t = m && tpl.get(`${m[1]}|${m[2] || it.source}`.toLowerCase());
+      return t ? walk(t, it) : [e];
+    });
+  }
+}
 // Expand _versions into separate objects (lineages / legacies / ancestries)
 export function expandVersions(base) {
   const out = [];
@@ -240,6 +256,7 @@ function buildDb(raw, spellLookup, campaign) {
   db.itemByKey = byKey(db.items, (x) => key(x.name, x.source));
   // Monster Manual (2025) Beasts: Druid Wild Shape forms
   db.beasts = (raw.monster || []).filter((m) => m.source === 'XMM' && (m.type === 'beast' || m.type?.type === 'beast') && !m.type?.swarmSize).sort((a, b) => a.name.localeCompare(b.name));
+  fillItemText(db);
   db.itemsByName = new Map();
   for (const it of db.items) { const k = norm(it.name); if (!db.itemsByName.has(k)) db.itemsByName.set(k, []); db.itemsByName.get(k).push(it); }
 
