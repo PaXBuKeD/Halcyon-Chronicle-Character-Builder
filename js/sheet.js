@@ -249,7 +249,7 @@ export function sheetFeatName(db, f) {
 }
 
 // Resilient: the sheet gives the saving throw from the ability in brackets, e.g. "Feat: Resilient (Constitution)"
-function saveSuffix(db, f) {
+export function saveSuffix(db, f) {
   const fd = f.data || getFeat(db, f);
   const ab = f.choices?.ability;
   return fd?.savingThrowProficiencies?.some((x) => x.choose) && ab ? ` (${ABIL_FULL[ab]})` : '';

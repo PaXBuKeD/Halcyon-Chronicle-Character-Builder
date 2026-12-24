@@ -347,6 +347,8 @@ export function derive(db, st) {
     else if (st.background.feat) feats.push({ ...st.background.feat, from: 'Background', choices: st.background.featChoices || {}, slot: 'bg', chosen: true, atLevel: 0 });
   }
   if (st.species.choices?.feat) feats.push({ ...st.species.choices.feat, from: 'Species', choices: st.species.choices.featChoices || {}, slot: 'species', atLevel: 0 });
+  // feats read from a finished sheet, where the level they were taken at is not known (Halcyon Desk)
+  (st.extraFeats || []).forEach((f, i) => feats.push({ ...f, from: 'Sheet', choices: f.choices || {}, slot: `known:${i}`, atLevel: 0 }));
   for (const row of out.levelRows) {
     if (row.lv.fightingStyle) feats.push({ ...row.lv.fightingStyle, from: `${row.clsName} ${row.classLevel}`, fs: true, choices: row.lv.fsChoices || {}, slot: `FS${row.charLevel}`, atLevel: row.charLevel, cls: row.clsName });
     const a = row.lv.asi;
@@ -738,12 +740,18 @@ function deriveSpells(db, st, out) {
   out.grants = grants;
 }
 
+// College of Swords asks for its Fighting Style once, as a feature choice (swordsStyle), not again as an option
+const isSwordsStyle = (p) => p.name === 'Fighting Style' && (p.featureType || []).includes('FS:B');
+// Spells a grant adds to the class's list: a filter ("class=Cleric|level=1") or, for 2014 patrons, plain names
+export const expandedSpells = (db, g) => (g.all ? spellFilter(db, g.all) : (g.fixed || []).map((n) => findSpell(db, n)).filter(Boolean));
+
 function deriveOptions(db, st, out) {
   out.optionals = [];
   for (const c of out.classOrder) {
     const cls = getClass(db, c); const sc = out.subclasses[c]; const lvl = out.classLevels[c];
     for (const src of [cls, sc]) {
       for (const p of src?.optionalfeatureProgression || []) {
+        if (isSwordsStyle(p)) continue;
         const n = progAt(p.progression, lvl);
         if (n > 0) out.optionals.push({ cls: c, name: p.name, featureType: p.featureType, count: n });
       }
@@ -954,6 +962,7 @@ export function levelChoices(db, st, d, row) {
   // one-off choices a feature asks for (Blessed Strikes, Circle of the Land, Hunter's Prey, Spell Mastery ...)
   for (const def of choicesAt(row, lvlSc)) ch.push({ type: 'featureChoice', def });
   for (const src of [cls, lvlSc]) for (const p of src?.optionalfeatureProgression || []) {
+    if (isSwordsStyle(p)) continue;
     const n = progAt(p.progression, cl) - progAt(p.progression, cl - 1);
     if (n > 0) ch.push({ type: 'optional', name: p.name, featureType: p.featureType, count: n });
   }

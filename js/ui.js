@@ -1070,7 +1070,7 @@ function onClick(ev) {
       const bookNames = [...(ci?.chosen.book || []), ...d.grants.filter((g) => g.owner === cls && g.kind === 'known').flatMap((g) => g.picked || [])];
       pool = bookNames.map((n) => db.spellByName.get(norm(n))).filter((s) => s && s.level > 0 && s.level <= maxL);
     } else {
-      const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => spellFilter(db, g.all));
+      const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => R.expandedSpells(db, g));
       pool = [...new Set([...spellFilter(db, `class=${list}`), ...expanded])].filter((s) => (kind === 'cantrips' ? s.level === 0 : s.level >= 1 && s.level <= maxL));
     }
     const ap = R.alwaysPrepared(db, d, cls);
@@ -1091,7 +1091,7 @@ function onClick(ev) {
       const names = [...ci.chosen.book, ...d.grants.filter((g) => g.owner === cls && g.kind === 'known').flatMap((g) => g.picked || [])];
       pool = names.map((n) => db.spellByName.get(norm(n))).filter((s) => s && s.level > 0 && s.level <= ci.maxLevel);
     } else {
-      const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => spellFilter(db, g.all));
+      const expanded = d.grants.filter((g) => g.owner === cls && g.kind === 'expanded').flatMap((g) => R.expandedSpells(db, g));
       pool = [...new Set([...spellFilter(db, `class=${ci.listClass}`), ...expanded])].filter((s) => s.level >= 1 && s.level <= ci.maxLevel);
     }
     pool = [...new Map(pool.map((s) => [s.name, s])).values()].sort((x, y) => y.level - x.level || x.name.localeCompare(y.name));

@@ -8,7 +8,7 @@
 // Cells Avrae reads: see claude/sheet_v4_spec.md (from Avrae's cogs5e/sheets/gsheet.py).
 import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass, skillExtra } from './rules.js';
 import { norm } from './data.js';
-import { buildSheetPayload, featureNotes } from './sheet.js';
+import { buildSheetPayload, featureNotes, saveSuffix } from './sheet.js';
 import { choicesAt, lineOf, replacedFeatures } from './featurechoices.js';
 
 export const V4 = {
@@ -53,7 +53,7 @@ export function featureGroups(db, st, d) {
   // origin: species traits, species option, background, origin feats
   const origin = { head: `ORIGIN · ${(d.race?._camp?.display || st.species.sheet || '').toUpperCase()} · ${String(st.background.sheet || '').toUpperCase()}`, items: [] };
   for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name && !SKIP_TRAIT.test(e.name)) push(origin, e.name);
-  for (const f of d.feats.filter((x) => x.slot === 'bg' || x.slot === 'species')) push(origin, f.name);
+  for (const f of d.feats.filter((x) => x.slot === 'bg' || x.slot === 'species')) push(origin, f.name + saveSuffix(db, f));
   groups.push(origin);
   // classes, with their subclass
   for (const c of d.classOrder) {
@@ -79,7 +79,7 @@ export function featureGroups(db, st, d) {
   }
   // feats, fighting styles and epic boons taken at a level
   const feats = { head: 'FEATS & FIGHTING STYLES', items: [] };
-  for (const f of d.feats.filter((x) => x.slot !== 'bg' && x.slot !== 'species')) push(feats, f.name);
+  for (const f of d.feats.filter((x) => x.slot !== 'bg' && x.slot !== 'species')) push(feats, f.name + saveSuffix(db, f)); // "Resilient (Constitution)": the sheet ticks the save from the bracket
   if (feats.items.length) groups.push(feats);
   // options: invocations, maneuvers, metamagic... grouped by kind; Wild Shape forms
   for (const o of d.optionals) {

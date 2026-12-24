@@ -38,7 +38,7 @@ export function build21Payload(db, st, d, equip) {
   for (const [a1, t] of Object.entries(lay.cells)) {
     v[a1] = t;
     if (lay.headers.includes(a1)) styles[a1] = 'header';
-    else { const n = fnotes[String(t).toLowerCase().replace(/[^a-z0-9]/g, '')]; if (n) notes[a1] = n; }
+    else { const k = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ''); const n = fnotes[k(t)] || fnotes[k(String(t).replace(/\s*\([^)]*\)$/, ''))]; if (n) notes[a1] = n; }
   }
 
   // hooks the sheet's formulas read (hidden AR60:AR62): feats, invocations, fighting styles
