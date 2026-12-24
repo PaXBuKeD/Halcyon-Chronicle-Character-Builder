@@ -204,7 +204,7 @@ export function pruneLevels(db, st) {
       const defs = new Set(ch.filter((c) => c.type === 'featureChoice').map((c) => c.def.id));
       for (const id of Object.keys(lv.fc || {})) if (!defs.has(id)) drop(lv.fc, id);
       for (const n of Object.keys(lv.options || {})) trim(lv.options, n, ch.find((c) => c.type === 'optional' && c.name === n)?.count);
-      const sp = of('spells'); if (lv.spells) { trim(lv.spells, 'cantrips', sp?.cantrips); trim(lv.spells, 'book', sp?.book); }
+      const sp = of('spells'); for (const k of lv.spells ? ['cantrips', 'book'] : []) { const max = sp?.[k] || 0; if ((lv.spells[k] || []).length > max) { lv.spells[k] = lv.spells[k].slice(0, max); cut = true; } }
     }
     if (!cut) break;
   }
@@ -1242,7 +1242,7 @@ function deriveProficiencies(db, st, out) {
     for (const xs of Object.values(by)) {
       if (xs.length < 2) continue;
       const txt = `${kind} ${xs[0].name} ซ้ำกัน (${xs.map((x) => x.from).join(', ')})`;
-      if (xs.some((x) => x.id)) out.issues.push(`${txt} ให้เปลี่ยนตัวที่เลือกเองเป็น ${kind} อื่น`);
+      if (xs.some((x) => x.id)) out.issues.push(`${txt} ให้เปลี่ยนตัวที่เลือกเองเป็น${kind === 'ภาษา' ? "ภาษา" : ` ${kind} `}อื่น`);
       else out.warnings.push(`${txt} ทั้งสองที่ให้มาเอง กฎ 2024 ไม่ให้เลือก ${kind} อื่นแทน ได้ครั้งเดียว`);
     }
   };

@@ -50,6 +50,8 @@ function migrate(o) {
   for (const l of o.levels || []) {
     if (l.spells?.prepared?.length) { o.prepared[l.cls] = [...new Set([...(o.prepared[l.cls] || []), ...l.spells.prepared])]; delete l.spells.prepared; }
   }
+  // drafts saved before 25 Dec 2026 may hold choices of a class level that is no longer there
+  if (o.mode !== 'levelup' && !o.lockedLevels && o.levels?.length) { try { R.pruneLevels(db, o); } catch { /* keep the draft as it is */ } }
   return o;
 }
 function save() { localStorage.setItem(LS, JSON.stringify(st)); }
