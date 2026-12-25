@@ -297,8 +297,55 @@ function buildDb(raw, spellLookup, campaign) {
   });
   for (const m of [db.classFeature, db.subclassFeature]) for (const f of m.values()) if (f.entries) f.entries = expandRefs(f.entries, 0);
 
+  textSpells(db);
   buildSpells(db, raw, spellLookup, campaign);
   return db;
+}
+
+// Spells a feature or feat gives in its text or table while the book data lists none (found by comparing every text with the grants).
+// Added to additionalSpells, so that picks, notes, the sheet and Halcyon Desk treat them like the rest: 'Class|subclass on the sheet' → { kind: { level: [...] } }
+const pickSpell = (choose, count = 1) => ({ choose, count });
+const TEXT_SPELLS = {
+  'Bard|Spirits': { prepared: { 3: ['Guidance'] } }, 'Bard|Dirge Singer': { prepared: { 3: ['Guidance'] } }, 'Bard|Skald': { prepared: { 3: ['Vicious Mockery'] } },
+  'Bard|Wands': { known: { 3: [pickSpell('level=0|class=Sorcerer')] } }, 'Bard|Choreography': { prepared: { 6: ['Charm Person'] } },
+  'Rogue|Blade of Radiance': { known: { 13: [pickSpell('level=0|class=Cleric', 2)] } }, 'Warlock|Stone Sovereign': { prepared: { 10: ['Meld into Stone'] } },
+  'Wizard|Occultist': { prepared: { 3: [pickSpell('level=1|class=Warlock')], 6: [pickSpell('level=1;2;3|class=Warlock')], 14: ['Scrying'] } },
+  'Artificer|Maverick': { known: { 3: [pickSpell('level=0|class=Artificer;Cleric;Wizard')] }, expanded: { 3: [{ all: 'level=1;2;3;4;5|class=Cleric;Wizard' }] } },
+};
+const RUNES = ['fog cloud', 'inflict wounds', 'chromatic orb', 'disguise self', 'burning hands', 'speak with animals', 'armor of agathys', 'goodberry', 'longstrider', 'command', 'entangle', 'sanctuary', 'thunderwave'];
+const TEXT_FEAT_SPELLS = {
+  'Fey Tormentor': (f) => addSpells(f, { prepared: { 5: ['Bestow Curse'] } }),
+  'Quori Bond': (f) => { f.additionalSpells = Object.entries({ "Du'ulora": 'Crown of Madness', Hashataq: 'Suggestion', Kalaraq: 'Mind Spike', Tsucora: 'Shatter' }).map(([name, n]) => ({ name, ability: 'inherit', prepared: { _: [n] } })); },
+  // half the Proficiency Bonus in runes, not every rune of the table
+  'Rune Shaper': (f) => { const rune = () => [{ choose: { from: RUNES } }]; f.additionalSpells = [{ ability: { choose: ['int', 'wis', 'cha'] }, known: { _: ['comprehend languages'] }, innate: { 1: rune(), 9: rune(), 17: rune() } }]; },
+};
+function addSpells(x, more) {
+  if (!x.additionalSpells?.length) x.additionalSpells = [{}];
+  for (const [kind, levels] of Object.entries(more)) for (const [l, list] of Object.entries(levels)) {
+    const block = x.additionalSpells[0][kind] = x.additionalSpells[0][kind] || {}, now = [].concat(block[l] || []);
+    for (const it of list) if (!now.some((y) => JSON.stringify(y) === JSON.stringify(it))) now.push(it);
+    block[l] = now;
+  }
+}
+function textSpells(db) {
+  for (const cs of db.campaign.subclasses) {
+    const sc = db.subclasses.find((s) => s.name === cs.name && s.source === cs.source && s.className === cs.class && (s.classSource || '') === (cs.classSource || '')); if (!sc) continue;
+    if (!sc.additionalSpells?.length) { // "Cleric Level | Spells" table of a subclass that always has those spells prepared
+      const found = {}; let on = false;
+      const walk = (e) => {
+        if (Array.isArray(e)) return e.forEach(walk);
+        if (typeof e === 'string') { if (/always have the listed spells prepared/i.test(e)) on = true; return; }
+        if (!e || typeof e !== 'object') return;
+        if (e.type === 'table') { if (on && norm(e.colLabels?.[0]) === norm(`${cs.class} Level`)) for (const r of e.rows || []) { const row = r.row || r, l = parseInt(row[0], 10), names = [...JSON.stringify(row.slice(1)).matchAll(/\{@spell ([^}|]+)/g)].map((m) => m[1]); if (l && names.length) found[l] = names; } } else walk(e.entries);
+      };
+      for (const ref of sc.subclassFeatures || []) walk(db.getSubclassFeature(ref)?.entries);
+      if (Object.keys(found).length) addSpells(sc, { prepared: found });
+    }
+    const t = TEXT_SPELLS[`${cs.class}|${cs.sheet}`]; if (t) addSpells(sc, t);
+    // the 2024 book prints Branding Smite as Shining Smite (The Hexblade's 2014 list)
+    if (/branding smite/i.test(JSON.stringify(sc.additionalSpells || ''))) sc.additionalSpells = JSON.parse(JSON.stringify(sc.additionalSpells).replace(/branding smite(\|phb)?/gi, 'shining smite|xphb'));
+  }
+  for (const f of db.feats) TEXT_FEAT_SPELLS[f.name]?.(f);
 }
 
 function buildSpells(db, raw, lookup, campaign) {
@@ -327,13 +374,14 @@ function buildSpells(db, raw, lookup, campaign) {
 }
 
 // Parse a 5eTools spell filter like "level=0;1;2|class=Wizard|school=N" (values may be ';' or ',' lists).
-// Keys understood: level, class, school, subschool, damageType, components & miscellaneous (ritual)
-export const SPELL_FILTER_KEYS = ['level', 'class', 'school', 'subschool', 'damagetype', 'damage type', 'components & miscellaneous'];
+// Keys understood: level, class, school, subschool, damageType, components & miscellaneous (ritual), source
+export const SPELL_FILTER_KEYS = ['level', 'class', 'school', 'subschool', 'damagetype', 'damage type', 'components & miscellaneous', 'source'];
 export function spellFilter(db, filter) {
   const parts = Object.fromEntries(filter.split('|').map((p) => { const [k, v] = p.split('='); return [k.trim().toLowerCase(), (v || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)]; }));
   const dmg = parts.damagetype || parts['damage type'];
   return db.spells.filter((s) => {
     if (parts.level && !parts.level.map(Number).includes(s.level)) return false;
+    if (parts.source && (parts.source.includes('!' + s.source) || (parts.source.some((x) => x[0] !== '!') && !parts.source.includes(s.source)))) return false; // "source=EGW;!XGE": Dunamancy
     if (parts.class && !parts.class.some((c) => s._classes.has(c) || [...s._classes].some((x) => norm(x) === norm(c)))) return false;
     if (parts.school && !parts.school.map((x) => x.toUpperCase()[0]).includes(s.school)) return false;
     if (parts['components & miscellaneous']?.map(norm).includes('ritual') && !s.meta?.ritual) return false;

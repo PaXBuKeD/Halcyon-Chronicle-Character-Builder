@@ -311,6 +311,13 @@ export function casterInfo(db, cls, sc) {
     book: src.spellsKnownProgressionFixed, fromSubclass: src === sc,
   };
 }
+// Maverick prepares Proficiency Bonus more spells, from the Artificer, Cleric and Wizard lists
+export const extraPrepared = (cls, sc, charLevel) => (cls === 'Artificer' && sc?._camp?.sheet === 'Maverick' ? 2 + Math.floor((Math.max(1, charLevel) - 1) / 4) : 0);
+// of those, how many come from outside the Artificer list, as a warning ('' = within the rule)
+export function maverickOver(db, sc, names, charLevel) {
+  const max = extraPrepared('Artificer', sc, charLevel), off = max ? names.map((n) => findSpell(db, n)).filter((s) => s && !s._classes.has('Artificer')).length : 0;
+  return off > max ? `Maverick เตรียม Spell ของ Cleric และ Wizard ได้ ${max} บท (เลือกไป ${off} บท)` : '';
+}
 export function maxSpellLevel(prog, lvl) {
   switch (prog) {
     case 'full': return Math.min(9, Math.ceil(lvl / 2));
@@ -326,8 +333,7 @@ const SLOT_TABLE = [[], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3
   [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]];
 const PACT = { 1: [1, 1], 2: [2, 1], 3: [2, 2], 4: [2, 2], 5: [2, 3], 6: [2, 3], 7: [2, 4], 8: [2, 4], 9: [2, 5], 10: [2, 5], 11: [3, 5], 12: [3, 5], 13: [3, 5], 14: [3, 5], 15: [3, 5], 16: [3, 5], 17: [4, 5], 18: [4, 5], 19: [4, 5], 20: [4, 5] };
 
-// Spells a feature's text gives while its book data lists none (found by comparing every text with the grants)
-const TEXT_SPELLS = [['Bard', 'Spirits', 3, 'Guidance'], ['Bard', 'Dirge Singer', 3, 'Guidance'], ['Bard', 'Skald', 3, 'Vicious Mockery'], ['Warlock', 'Stone Sovereign', 10, 'Meld into Stone'], ['Wizard', 'Occultist', 14, 'Scrying']];
+// Spells a picked option's text gives while its book data lists none (subclasses and feats: textSpells in data.js)
 const TEXT_OPTION_SPELLS = { 'Adventurer Talent: Ranger': "Hunter's Mark", 'Mask: Faceless': 'Disguise Self' };
 
 // ---------- additionalSpells (species, feats, subclasses) ----------
@@ -774,7 +780,7 @@ function deriveSpells(db, st, out) {
       cls: c, ability: ci.ability, listClass: ci.listClass, prog: ci.prog, level: lvl,
       maxLevel: maxSpellLevel(ci.prog, lvl),
       cantripsMax: progAt(ci.cantrips, lvl) + orderBonus,
-      preparedMax: progAt(ci.prepared, lvl),
+      preparedMax: progAt(ci.prepared, lvl) + extraPrepared(c, sc, out.level),
       bookMax: ci.book ? ci.book.slice(0, lvl).reduce((a, b) => a + b, 0) : 0,
       chosen,
     };
@@ -820,7 +826,6 @@ function deriveSpells(db, st, out) {
     const r = grantsFrom(sc.additionalSpells, out.classLevels[c], `sub:${c}`, subSpellOption(st, c), slotLvl);
     r.grants.forEach((g) => grants.push({ ...g, owner: c, label: sc._camp.name }));
   }
-  for (const c of out.classOrder) for (const [cls, sheet, lvl, spell] of TEXT_SPELLS) if (cls === c && out.subclasses[c]?._camp.sheet === sheet && out.classLevels[c] >= lvl) grants.push({ id: `subtext:${c}|${lvl}`, kind: 'prepared', level: lvl, fixed: [spell], owner: c, label: out.subclasses[c]._camp.name });
   // class features that always prepare a spell (2024: Ranger Favored Enemy → Hunter's Mark, Paladin's Smite → Divine Smite, Faithful Steed → Find Steed)
   for (const c of out.classOrder) {
     const cl = getClass(db, c);
@@ -968,6 +973,7 @@ function validate(db, st, out) {
     if (s.preparedMax) {
       if (s.chosen.prepared.length < s.preparedMax) I.push(`${s.cls}: Spell ที่เตรียมยังไม่ครบ (${s.chosen.prepared.length}/${s.preparedMax})`);
       if (s.chosen.prepared.length > s.preparedMax) I.push(`${s.cls}: เตรียม Spell เกิน (${s.chosen.prepared.length}/${s.preparedMax})`);
+      const over = maverickOver(db, out.subclasses[s.cls], s.chosen.prepared, out.level); if (over) I.push(over);
     }
   }
   if (out.daemon?.side) for (const n of out.spellcasting.find((s) => s.cls === 'Wizard')?.chosen.prepared || []) if (out.daemon.off.some((x) => norm(x) === norm(n))) I.push(`Fair and Foul: ${n} เป็น Spell ฝ่าย ${out.daemon.other} เตรียมไม่ได้ตอนเลือกฝ่าย ${out.daemon.side}`);
