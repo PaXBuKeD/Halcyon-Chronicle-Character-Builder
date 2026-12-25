@@ -46,7 +46,7 @@ button.danger { background: transparent; color: var(--bad); border-color: var(--
 .tbl th { color: var(--brown); }
 .tbl.small { font-size: 12px; }
 .big { font-size: 18px; font-weight: 600; color: var(--gold); }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
 .stats div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; text-align: center; padding: 6px 2px; }
 .stats span { display: block; font-size: 11px; color: var(--muted); }
 .stats b { font-size: 20px; color: var(--gold); }

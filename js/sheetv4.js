@@ -6,7 +6,7 @@
 //   Calc L1 AC without armor or shield, L2 AC bonus, L3 AC without armor with a shield
 //   Calc N12:N42 base values (initiative, saves, skills) the v2.1 formulas add the worn items to
 // Cells Avrae reads: see claude/sheet_v4_spec.md (from Avrae's cogs5e/sheets/gsheet.py).
-import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass, skillExtra } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, classFeaturesAt, subclassFeaturesAt, getSubclass, skillExtra, traitName } from './rules.js';
 import { norm } from './data.js';
 import { buildSheetPayload, featureNotes, saveSuffix } from './sheet.js';
 import { choicesAt, lineOf, replacedFeatures } from './featurechoices.js';
@@ -45,6 +45,8 @@ function refNames(fd, chosen = []) {
 // ---------- the feature list (C59:AN84): plain English names Avrae can match, grouped under headers ----------
 const SKIP_FEATURE = /^(Ability Score Improvement|Epic Boon|.* Subclass|Subclass Feature|Fighting Style|.* Options)$/i;
 const SKIP_TRAIT = /^(Age|Alignment|Size|Speed|Creature Type|Languages?|Ability Score Increase)$/i;
+// a line that says what was picked: the sheet's formulas read it (Enchanting Conversationalist adds INT to one skill, Storm Soul gives a resistance)
+const withPick = (n, row, st) => { const skill = row.lv.subSkills?.[0] || row.lv.saidSkill; return n === 'Enchanting Conversationalist' && skill ? `${n} (${skill})` : st.levels.some((l) => l.cls === row.clsName && l.fc?.stormEnv?.[0] === n) ? `Storm Aura: ${n}` : n; };
 export function featureGroups(db, st, d) {
   const groups = [];
   const replaced = replacedFeatures(st);
@@ -52,7 +54,7 @@ export function featureGroups(db, st, d) {
   const push = (g, name) => { const k = norm(name); if (!name || seen.has(k)) return; seen.add(k); g.items.push(name); };
   // origin: species traits, species option, background, origin feats
   const origin = { head: `ORIGIN · ${(d.race?._camp?.display || st.species.sheet || '').toUpperCase()} · ${String(st.background.sheet || '').toUpperCase()}`, items: [] };
-  for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name && !SKIP_TRAIT.test(e.name)) push(origin, e.name);
+  for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name && !SKIP_TRAIT.test(e.name)) push(origin, traitName({ ...st.species, choices: { ...st.species.choices, option2: d.level >= 5 ? st.species.choices?.option2 : '' } }, e.name));
   for (const f of d.feats.filter((x) => x.slot === 'bg' || x.slot === 'species')) push(origin, f.name + saveSuffix(db, f));
   groups.push(origin);
   // classes, with their subclass
@@ -60,6 +62,7 @@ export function featureGroups(db, st, d) {
     const rows = d.levelRows.filter((r) => r.clsName === c);
     const sub = rows.find((r) => r.lv.subclass)?.lv.subclass;
     const g = { head: `${c.toUpperCase()} ${lvlOf(d, c)}${sub ? ' · ' + sub.toUpperCase() : ''}`, items: [] };
+    const env = st.levels.find((l) => l.cls === c && l.fc?.stormEnv?.[0])?.fc.stormEnv[0]; // Storm Herald: only the environment picked is listed
     const chosen = st.levels.filter((l) => l.cls === c).flatMap((l) => [l.order, ...Object.values(l.fc || {}).flat()]);
     for (const row of rows) {
       for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data && !replaced.has(`${c}|${f.data.name}`)) { if (!SKIP_FEATURE.test(f.data.name)) push(g, f.data.name); refNames(f.data, chosen).forEach((n) => push(g, n)); }
@@ -69,7 +72,7 @@ export function featureGroups(db, st, d) {
       // features a feature lists inside itself (the subclass's first feature holds Wizardly Quill, Awakened Spellbook...)
       if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
         if (!SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, f.data.name);
-        refNames(f.data, chosen).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n))).forEach((n) => push(g, n));
+        refNames(f.data, chosen).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n)) && !(env && n !== env && ['Desert', 'Sea', 'Tundra'].includes(n))).forEach((n) => push(g, withPick(n, row, st)));
       }
       // one-off choices of the feature (Land: Arid, Hunter's Prey: Colossus Slayer)
       // (an option already listed by its own name, e.g. Potent Spellcasting, is not repeated as "Elemental Fury: ...")
@@ -200,6 +203,8 @@ export function defenses(db, st, d) {
   const out = { resist: new Set(), immune: new Set(), vuln: new Set() };
   const add = (set, xs) => flat(xs).forEach((x) => { const t = String(x).toLowerCase(); if (DMG.includes(t)) set.add(t); });
   add(out.resist, d.race?.resist); add(out.immune, d.race?.immune); add(out.vuln, d.race?.vulnerable);
+  // resistance to one type picked with the species option (Reborn)
+  for (const x of d.race?.resist || []) if (x?.choose?.from && st.species.option) add(out.resist, x.choose.from.filter((t) => norm(t) === norm(st.species.option)));
   for (const f of d.feats) {
     add(out.resist, f.data?.resist); add(out.immune, f.data?.immune);
     for (const v of f.choices?.x?.resist || []) if (v) out.resist.add(String(v).toLowerCase());

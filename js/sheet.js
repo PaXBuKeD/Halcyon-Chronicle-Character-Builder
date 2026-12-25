@@ -32,6 +32,8 @@ export function classString(db, st, d) {
   }).join(' ');
 }
 
+// natural weapons the campaign sheet works out by itself ('Attack Info' row 9, from the species table)
+const NATURAL_ATTACK = [[/^(Bloodwaked|Kotari|Sahrani)/, 'Claws'], [/^Centaur/, 'Hooves'], [/^Cursebitten/, 'Cursed Claws'], [/^Emberling/, 'Scorpion Sting'], [/^(Ghar|Mokhari)/, 'Horns'], [/^Kunturi/, 'Talons'], [/^(Miuri|Tecuani)/, "Cat's Claws"], [/^Satyr/, 'Ram'], [/^Saurari/, 'Bite'], [/^(Beastfolk Custom|Skartusk)/, 'Natural Weapon']];
 export function buildSheetPayload(db, st, d, equip) {
   const v = {}; const cfg = {}; const inv = {}; const notes = {};
   const sp = campSpecies(db, st.species.sheet);
@@ -150,6 +152,12 @@ export function buildSheetPayload(db, st, d, equip) {
       if (mi.attack) notes.R32 = text;
     }
     armor.slice(0, 12).forEach((n, i) => { v[`AC${45 + i}`] = n; if (!notes[`AC${45 + i}`]) { const t = itemNote(db, src[n] || n); if (t) notes[`AC${45 + i}`] = t; } });
+    // attacks the character has without a weapon: a natural weapon of the species, Unarmed Strike for those who fight with it
+    const own = [];
+    const nat = NATURAL_ATTACK.find(([re]) => re.test(st.species.sheet || '')); if (nat) own.push(nat[1]);
+    const fist = d.levelRows.some((r) => r.clsName === 'Monk') || d.feats.some((f) => /^(tavern brawler|unarmed fighting)$/i.test(f.name || ''));
+    if (fist && !weapons.some((n) => /^unarmed strike/i.test(n))) own.push('Unarmed Strike');
+    if (own.length) weapons.splice(Math.max(0, Math.min(weapons.length, 5 - own.length)), 0, ...own);
     weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; if (!notes[`R${32 + i}`]) { const t = itemNote(db, n); if (t) notes[`R${32 + i}`] = t; } });
     writeInventory(db, { ...shop, items }, inv, invNotes);
   }
@@ -252,7 +260,10 @@ export function sheetFeatName(db, f) {
 export function saveSuffix(db, f) {
   const fd = f.data || getFeat(db, f);
   const ab = f.choices?.ability;
-  return fd?.savingThrowProficiencies?.some((x) => x.choose) && ab ? ` (${ABIL_FULL[ab]})` : '';
+  if (fd?.savingThrowProficiencies?.some((x) => x.choose) && ab) return ` (${ABIL_FULL[ab]})`;
+  // what the feat asked for: "Altered (Natural Armor)", "Elemental Adept (Cold)", "Martial Adept (Riposte, Trip Attack)"
+  const picks = featChoiceDefs(fd, db).flatMap((c) => { const got = (f.choices?.x?.[c.id] || []).filter(Boolean); return [...got].sort((a, b) => c.options.indexOf(a) - c.options.indexOf(b)); }).map((x) => String(x).replace(/^[^:]+:\s*/, ''));
+  return picks.length ? ` (${picks.join(', ')})` : '';
 }
 
 // Short text summary for the Discord ticket

@@ -273,6 +273,7 @@ function sidebar(d) {
     <div><span>HP</span><b>${d.hp.total || '-'}</b></div>
     ${(() => { const a = wornAc(d); return `<div title="${esc(a.note)}"><span>AC</span><b>${a.ac}</b></div>`; })()}
     <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
+    ${(() => { const a = R.initiative(d); return `<div title="${esc(['DEX ' + R.fmt(d.ab.dex.mod), ...a.parts.map(([n, v]) => `${n} ${R.fmt(v)}`), ...(a.adv ? ['Advantage'] : [])].join(' · '))}"><span>Init.</span><b>${R.fmt(a.total)}${a.adv ? '<sup title="Advantage">A</sup>' : ''}</b></div>`; })()}
     <div${d.speedNote ? ` title="${esc(d.speedNote)}"` : ''}><span>Speed</span><b>${esc(String(d.speed))}</b></div>
   </div>
   <div class="abils">${ab}</div>
@@ -327,7 +328,9 @@ function species(d) {
       html += `<label>เลือกสาย ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
     }
     if (sp.options.length) {
-      html += `<label>ตัวเลือกของเผ่า ${sel('species.option', sp.options.map((o) => o.option), st.species.option)}</label>`;
+      const enh = R.speciesPicks(sp, d.level, st.species.option);
+      html += `<label>ตัวเลือกของเผ่า ${sel('species.option', enh.first.includes(st.species.option) || !st.species.option ? enh.first : [...enh.first, st.species.option], st.species.option)}</label>`;
+      if (enh.second) html += `<label>ตัวเลือกของเผ่าอย่างที่สอง (Level 5) ${sel('species.choices.option2', enh.second, st.species.choices?.option2)}</label>`;
       if (sp.chooseVersion) {
         const vers = R.speciesVersions(db, sp);
         html += `<label>สายตาม stat ในหนังสือ ${sel('species.version', vers.map((v) => v._versionName), st.species.version)}</label>`;
@@ -679,16 +682,10 @@ function wornAc(d) {
     if (ty === 'S') { const s = 2 + plus(n, it); if (s > shield) shield = s; continue; }
     if (!['LA', 'MA', 'HA'].includes(ty) || !it.ac) continue;
     const ac = it.ac + plus(n, it) + (ty === 'LA' ? dex : ty === 'MA' ? Math.min(dex, mam ? 3 : 2) : 0);
-    if (!body || ac > body.ac) body = { ac, name: n };
+    if (!body || ac > body.ac) body = { ac, name: n, heavy: ty === 'HA' };
   }
-  let best = { ac: d.ac, note: (d.acOptions || []).find((o) => o.ac === d.ac)?.label || '' };
-  if (body) {
-    const def = (d.feats || []).some((f) => /^defense$/i.test(String(f.name || ''))) ? 1 : 0;
-    const ac = body.ac + def;
-    if (ac >= best.ac) best = { ac, note: body.name + (def ? ' + Defense' : '') };
-  }
-  if (shield) { best = { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` }; }
-  return best;
+  const def = (d.feats || []).some((f) => /^defense$/i.test(String(f.name || ''))) ? 1 : 0;
+  return R.wornAC(d, { armor: body, shield, armorBonus: def });
 }
 // ?sheet=21 in the address turns the 2.1 steps on for testing before CONFIG.sheetMode is set for everyone
 const testing21 = () => /[?&]sheet=21\b/.test(globalThis.location?.search || '');
@@ -1336,7 +1333,7 @@ function onChange(ev) {
       if (p === 'abilityMethod') s.base = v === 'array' ? { str: '', dex: '', con: '', int: '', wis: '', cha: '' } : { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
       if (p === 'species.option') {
         const sp = R.campSpecies(db, s.species.sheet);
-        if (sp?.chooseVersion) { const vv = R.speciesVersions(db, sp).find((x) => norm(x._versionName).includes(norm(v.split(' ')[0]))); if (vv) s.species.version = vv._versionName; }
+        if (sp?.chooseVersion) { const vv = R.versionFor(db, sp, v); if (vv) s.species.version = vv; }
       }
       if (/\.asi\.mode$/.test(p)) { const base = p.replace(/\.mode$/, ''); const o = getPath(s, base); setPath(s, base, { mode: v }); }
     });

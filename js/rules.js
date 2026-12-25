@@ -80,6 +80,32 @@ export function speciesVersions(db, sp) {
   if (sp.versionFilter) vers = vers.filter((v) => sp.versionFilter.some((f) => (v._versionName || '').includes(f)));
   return vers;
 }
+/** the book's version (lineage) an option of the campaign's species list stands for */
+export function versionFor(db, sp, option) {
+  const vers = speciesVersions(db, sp), k = norm(String(option || '').replace(/\s*\(.*$/, '')), first = norm(String(option || '').split(' ')[0]); if (!k) return '';
+  const own = (v) => norm((/[;(]\s*(.+?)\)?$/.exec(v._versionName || '') || [])[1] || v._versionName);
+  return (vers.find((v) => (v.entries || []).some((e) => norm(e?.name) === k)) || vers.find((v) => own(v).includes(k)) || vers.find((v) => own(v).includes(first)))?._versionName || '';
+}
+// species whose option is not a trait of its own in the book: the sheet shows the option after the trait's name
+const OPTION_TRAIT = [[/^Chimeran/, 'Animal Enhancement'], [/^(Chromatic|Metallic) Dragonkin/, 'Breath Weapon'], [/^Gloamfey/, 'Inner Magic'], [/^Primeval Elf/, 'Fey Step'], [/^Reborn/, 'Strange Endurance']];
+export const optionTrait = (sheet) => OPTION_TRAIT.find(([re]) => re.test(sheet || ''))?.[1] || '';
+const optionText = (o) => String(o).replace(/\s*\((.+)\)$/, ', $1');
+export function traitName(species, name) {
+  if (optionTrait(species.sheet) !== name) return name;
+  const picks = [species.option, species.choices?.option2].filter(Boolean).map(optionText).sort((a, b) => (a < b ? -1 : 1));
+  return picks.length ? `${name} (${picks.join(', ')})` : name;
+}
+/** the options written after a trait's name: "Animal Enhancement (Nimble Climber, Carapace)" */
+export function readTraitOptions(sp, lines) {
+  const t = optionTrait(sp?.sheet); if (!t) return [];
+  for (const l of lines) { const m = /^(.+?)\s*\((.+)\)$/.exec(String(l).trim()); if (m && norm(m[1]) === norm(t)) return (sp.options || []).map((o) => o.option).filter((o) => norm(m[2]).includes(norm(optionText(o)))); }
+  return [];
+}
+/** second enhancement of the Simic Hybrid from character level 5; the first one comes from the first three only */
+export function speciesPicks(sp, level, option) {
+  const all = (sp?.options || []).map((o) => o.option); if (!/^Chimeran/.test(sp?.sheet || '')) return { first: all, second: null };
+  return { first: all.slice(0, 3), second: level >= 5 ? all.filter((o) => o !== option) : null };
+}
 export function getRace(db, state) {
   const sp = campSpecies(db, state.species.sheet);
   if (!sp) return null;
@@ -433,6 +459,7 @@ export function derive(db, st) {
   let hp = 0;
   const speciesHp = sp && /^\d+$/.test(sp.bonusHp) ? +sp.bonusHp : 0;
   const tough = feats.some((f) => norm(f.name) === 'tough');
+  const syndicate = feats.some((f) => norm(f.name) === 'resolutionofthesyndicate');
   out.levelRows.forEach((row, i) => {
     const faces = row.cls.hd?.faces || 8;
     const die = i === 0 ? faces : Math.floor(faces / 2) + 1;
@@ -449,6 +476,9 @@ export function derive(db, st) {
     if (row.clsName === 'Sorcerer' && row.classLevel >= 3 && st.levels.some((l) => l.cls === 'Sorcerer' && l.fc?.wretchedCurse?.[0] === 'Hulking')) { bonus += 1; bonusNotes.push('Hulking +1'); }
     // World of Warcraft Pet Specialization (Tenacity): +6 at Ranger 6, +1 every Ranger level after
     if (row.clsName === 'Ranger' && row.classLevel >= 6 && petSpec(st) === 'Tenacity') { const add = row.classLevel === 6 ? 6 : 1; bonus += add; bonusNotes.push(`Pet Specialization (Tenacity) +${add}`); }
+    // Sanguine Vigor (Sangromancer 6): +6, then +1 every Wizard level after; Resolution of the Syndicate: +1 a character level
+    if (row.clsName === 'Wizard' && row.classLevel >= 6 && sc?._camp?.sheet === 'Sangromancer') { const add = row.classLevel === 6 ? 6 : 1; bonus += add; bonusNotes.push(`Sanguine Vigor +${add}`); }
+    if (syndicate) { bonus += 1; bonusNotes.push('Resolution of the Syndicate +1'); }
     const val = Math.max(1, die + conMod) + bonus;
     hp += val;
     hpRows.push({ charLevel: i + 1, cls: row.clsName, classLevel: row.classLevel, die: `${i === 0 ? 'd' + faces + ' (เต็ม)' : 'd' + faces + ' (เฉลี่ย)'}`, dieVal: die, con: conMod, bonus, bonusNotes, val });
@@ -480,6 +510,11 @@ export function derive(db, st) {
       out.multiclassProfs.push({ cls: c, items: gained });
     }
   });
+  // feats that train you with armor or weapons (Heavily Armored, Martial Weapon Training)
+  for (const f of out.feats) {
+    for (const x of f.data?.armorProficiencies || []) for (const [k, v] of Object.entries(x)) if (v === true) armor.add(k);
+    for (const x of f.data?.weaponProficiencies || []) for (const k of ['simple', 'martial']) if (x[k] === true) weapons.add(k);
+  }
   out.armorProf = [...armor].filter(Boolean); out.weaponProf = [...weapons].filter(Boolean); out.toolProf = [...tools].filter(Boolean);
   addProfText(out, orderProfs(st));
 
@@ -545,34 +580,55 @@ export function derive(db, st) {
   deriveMastery(db, st, out);
 
   // AC (unarmored options; armor from equipment)
-  const acOpts = [{ label: 'ไม่สวมเกราะ', ac: 10 + ab.dex.mod }];
-  const parseAc = (s, label) => {
+  // acOptions = ways to work out AC without armor; acFlat = bonuses that go on top of any of them (armor too)
+  const acOpts = [{ label: 'ไม่สวมเกราะ', ac: 10 + ab.dex.mod }]; const acFlat = [];
+  const parseAc = (s, label, x = {}) => {
     if (!s || s === '-') return;
-    if (/^\+?\d+$/.test(s.trim()) && +s.replace('+', '') <= 5) { acOpts.push({ label: `${label} (+${s.replace('+', '')} จากเกราะ)`, ac: 10 + ab.dex.mod + +s.replace('+', ''), note: 'บวกเพิ่มจาก AC ปกติ' }); return; }
+    if (/^\+?\d+$/.test(s.trim()) && +s.replace('+', '') <= 5) { acFlat.push({ label, n: +s.replace('+', ''), ...x }); return; }
     const m = s.match(/^(\d+)(?:\+(dex|con|wis|cha|int|str))?(?:\+(dex|con|wis|cha|int|str))?$/);
-    if (m) acOpts.push({ label, ac: +m[1] + (m[2] ? ab[m[2]].mod : 0) + (m[3] ? ab[m[3]].mod : 0) });
+    if (m) acOpts.push({ label, ...x, ac: +m[1] + (m[2] ? ab[m[2]].mod : 0) + (m[3] ? ab[m[3]].mod : 0) });
   };
-  if (sp) parseAc(sp.natAC, `Natural Armor (${sp.display})`);
+  // only the Taunka lineage of the Tauren has the +1
+  const lineage = st.species.version || st.species.option || '';
+  if (sp && !(/^Mokhari/.test(sp.sheet) && lineage && !/taunka/i.test(lineage))) parseAc(sp.natAC, `Natural Armor (${sp.display})`);
+  if ([st.species.option, out.level >= 5 && st.species.choices?.option2].includes('Carapace')) parseAc('+1', 'Carapace', { noHeavy: true });
+  if (st.levels.some((l) => Object.values(l.options || {}).flat().some((o) => /armor of shadows/i.test(o))) || out.feats.some((f) => Object.values(f.choices?.x || {}).flat().some((o) => /armor of shadows/i.test(o)))) parseAc('13+dex', 'Armor of Shadows (Mage Armor)', { noArmor: true });
+  // feats and options with their own way to work out AC without armor
+  for (const f of out.feats) {
+    const k = norm(f.name), better = (a, b) => (ab[a].mod > ab[b].mod ? a : b);
+    if (k === 'dragonhide') parseAc('13+dex', 'Dragon Hide');
+    if (k === 'infernalbulwark') parseAc(`10+dex+${f.choices?.ability || better('con', 'cha')}`, 'Infernal Bulwark', { noShield: true });
+    if (k === 'altered' && Object.values(f.choices?.x || {}).flat().includes('Natural Armor')) parseAc(`13+${better('con', 'dex')}`, 'Altered (Natural Armor)');
+    if (k === 'changelingmetamorphosis') parseAc('+1', 'Changeling Metamorphosis');
+  }
+  if (st.levels.some((l) => l.cls === 'Bard' && Object.values(l.options || {}).flat().some((o) => /^(Adventurer Talent: )?Monk$/.test(o)))) parseAc('10+dex+cha', 'Adventurer Talent: Monk', { noShield: true });
   for (const c of out.classOrder) {
     const ci = db.campaign.classInfo.find((x) => x.class === c);
-    if (ci) parseAc(ci.altAC, `Unarmored Defense (${c})`);
+    if (ci) parseAc(ci.altAC, `Unarmored Defense (${c})`, { noShield: c === 'Monk' });
     const sc = out.subclasses[c];
-    if (sc?._camp?.altAC) parseAc(sc._camp.altAC, `${sc._camp.sheet}`);
+    if (sc?._camp?.altAC) parseAc(sc._camp.altAC, `${sc._camp.sheet}`, { noShield: sc._camp.sheet === 'Dance' });
   }
-  out.acOptions = acOpts;
-  out.ac = Math.max(...acOpts.map((o) => o.ac));
+  if (out.subclasses.Cleric?._camp?.sheet === 'Forge' && out.levelRows.filter((r) => r.clsName === 'Cleric').length >= 6) acFlat.push({ label: 'Soul of the Forge', n: 1, heavyOnly: true });
+  out.acFlat = acFlat;
+  out.acOptions = acOpts.map((o) => ({ ...o, base: o.ac, ac: o.ac + flatAc(acFlat).n, label: [o.label, ...flatAc(acFlat).names].join(' + ') }));
+  out.ac = Math.max(...out.acOptions.map((o) => o.ac));
 
   // speed
   out.speed = sp?.speed || (race?.speed?.walk ?? race?.speed ?? 30);
   // walking speed bonuses from feats and class features (the sheet works these out itself; this is the summary on the web)
   {
-    const FEAT_SPEED = { speedy: 10, mobile: 10, 'squat nimbleness': 5, 'boon of speed': 30 };
+    const FEAT_SPEED = { speedy: 10, mobile: 10, skirmisher: 10, 'squat nimbleness': 5, 'transmuted anatomy': 5, 'boon of speed': 30 };
+    const sub = (c) => out.subclasses[c]?._camp?.sheet;
     const lv = (c) => out.levelRows.filter((r) => r.clsName === c).length;
     const parts = [];
     for (const f of out.feats) { const b = FEAT_SPEED[String(f.name || '').toLowerCase()]; if (b) parts.push([f.name, b]); }
     const monk = lv('Monk'); if (monk >= 2) parts.push(['Unarmored Movement', [0, 0, 10, 10, 10, 10, 15, 15, 15, 15, 20, 20, 20, 20, 25, 25, 25, 25, 30, 30, 30][monk]]);
     if (lv('Barbarian') >= 5) parts.push(['Fast Movement', 10]);
     if (lv('Ranger') >= 6) { const pet = petSpec(st); if (!pet) parts.push(['Roving', 10]); else if (pet === 'Cunning') parts.push(['Pet Specialization (Cunning)', 10]); }
+    if (lv('Paladin') >= 7 && sub('Paladin') === 'Glory') parts.push(['Aura of Alacrity', 10]);
+    if (lv('Rogue') >= 9 && sub('Rogue') === 'Scout') parts.push(['Superior Mobility', 10]);
+    if (lv('Bard') >= 3 && sub('Bard') === 'Choreography') parts.push(['Fast Movement (Choreography)', lv('Bard') >= 14 ? 20 : lv('Bard') >= 6 ? 15 : 10]);
+    if (st.species.option === 'Mobility') parts.push(['Inner Magic (Mobility)', 10]);
     const base = parseInt(out.speed, 10);
     if (parts.length && Number.isFinite(base)) {
       out.speedBonus = parts;
@@ -707,7 +763,7 @@ function deriveSpells(db, st, out) {
     if (!ci) continue;
     if (ci.prog === 'pact') pactLevel += lvl;
     else if (ci.prog === 'full') casterLevel += lvl;
-    else if (ci.prog === '1/2') halfLevels += lvl;
+    else if (ci.prog === '1/2' || (ci.prog === 'artificer' && c !== 'Artificer')) halfLevels += lvl; // the 2024 Paladin and Ranger carry the 'artificer' table (spells from level 1)
     else if (ci.prog === 'artificer') casterLevel += Math.ceil(lvl / 2);
     else if (ci.prog === '1/3') casterLevel += Math.floor(lvl / 3);
     const orderBonus = ORDERS[c] && st.levels.find((l) => l.cls === c && l.order === ORDERS[c].cantripBonus) ? 1 : 0;
@@ -873,6 +929,9 @@ function validate(db, st, out) {
     if (named.length > 1 && !f.variant && !f.choices?.spellOption) I.push(`${f.name}: ยังไม่ได้เลือกรายชื่อ Spell`);
   }
   if (sp?.options?.length && !st.species.option) I.push(`Species ${sp.display}: ยังไม่ได้เลือกตัวเลือกของเผ่า`);
+  const enh = speciesPicks(sp, out.level, st.species.option);
+  if (st.species.option && sp?.options?.length && !enh.first.includes(st.species.option)) I.push(`Species ${sp.display}: ${st.species.option} เลือกได้ตั้งแต่ Level 5 ตัวเลือกแรกให้เลือก ${enh.first.join(', ')}`);
+  if (enh.second && !enh.second.includes(st.species.choices?.option2)) I.push(`Species ${sp.display}: ยังไม่ได้เลือกตัวเลือกของเผ่าอย่างที่สอง (Level 5)`);
   // background ASI
   const vals = Object.values(st.background.asi || {}).filter((v) => +v > 0).map(Number).sort();
   if (st.background.sheet && !(JSON.stringify(vals) === '[1,2]' || JSON.stringify(vals) === '[1,1,1]')) I.push('Background: ยังเพิ่มค่า Ability Score ไม่ครบ (+2/+1 หรือ +1/+1/+1)');
@@ -1336,7 +1395,41 @@ export function skillExtra(d, name) {
     if ((row.clsName === 'Druid' && o === 'Magician' && (name === 'Arcana' || name === 'Nature'))
       || (row.clsName === 'Cleric' && o === 'Thaumaturge' && (name === 'Arcana' || name === 'Religion'))) b += Math.max(1, d.ab.wis.mod);
   }
+  // subclass features that add an ability modifier to a check all the time (not while a feature is active)
+  const ab = SKILLS.find((s) => s.name === name)?.ab, mod = (k, min) => Math.max(min, d.ab[k].mod), is = (c, sheet, lvl) => (d.classLevels?.[c] || 0) >= lvl && d.subclasses?.[c]?._camp?.sheet === sheet;
+  const picks = (c, pick) => d.levelRows.some((r) => r.clsName === c && pick(r.lv));
+  if (ab === 'dex' && is('Barbarian', 'Lightning Vessel', 10)) b += mod('con', 1);
+  if (ab === 'cha' && is('Ranger', 'Fey Wanderer', 3)) b += mod('wis', 1);
+  if (name === 'Persuasion' && is('Fighter', 'Samurai', 7)) b += mod('wis', 0);
+  if (['Athletics', 'Perception', 'Survival'].includes(name) && is('Paladin', 'Eldritch Hunt', 3)) b += mod('cha', 0);
+  if (['Investigation', 'Insight'].includes(name) && is('Paladin', 'Castigation', 7)) b += mod('cha', 1);
+  if (['Medicine', 'Survival'].includes(name) && is('Wizard', 'Osteomancer', 3)) b += mod('int', 1);
+  if (is('Wizard', 'Enchanter', 3) && picks('Wizard', (l) => (l.subSkills || (l.saidSkill ? [l.saidSkill] : [])).map(skillName).includes(name))) b += mod('int', 1);
+  if (is('Druid', 'City', 3) && picks('Druid', (l) => l.fc?.streetSavvy?.[0] === name)) b += mod('wis', 1);
+  if (name === 'Athletics' && is('Druid', 'Symbiosis', 3) && picks('Druid', (l) => l.fc?.graftedPower?.[0] === 'Bear Back')) b += mod('wis', 0);
   return b;
+}
+/** AC bonuses that count with what is worn (heavy: wearing Heavy armor) */
+function flatAc(list, heavy = false) { const on = (list || []).filter((x) => (heavy ? !x.noHeavy : !x.heavyOnly)); return { n: on.reduce((a, x) => a + x.n, 0), names: on.map((x) => x.label) }; }
+/** best AC with the armor worn. armor = { ac (with DEX), heavy, name } or null; shield = bonus of the shield; armorBonus = Defense */
+export function wornAC(d, { armor = null, shield = 0, armorBonus = 0 } = {}) {
+  const opts = d.acOptions.filter((o) => !(shield && o.noShield) && !(armor && o.noArmor)).map((o) => ({ ac: o.ac, note: o.label }));
+  if (armor) { const f = flatAc(d.acFlat, armor.heavy); opts.push({ ac: armor.ac + armorBonus + f.n, note: [armor.name, ...(armorBonus ? ['Defense'] : []), ...f.names].join(' + ') }); }
+  const best = opts.reduce((a, b) => (b.ac >= a.ac ? b : a), { ac: 0, note: '' });
+  return shield ? { ac: best.ac + shield, note: `${best.note} + Shield (+${shield})` } : best;
+}
+/** what a class or feat adds to Initiative besides DEX, and Advantage on it (the sheet works this out itself) */
+export function initiative(d) {
+  const lv = (c) => d.classLevels?.[c] || 0, sub = (c) => d.subclasses?.[c]?._camp?.sheet, parts = [], add = (n, v) => { if (v) parts.push([n, v]); };
+  if (d.feats.some((f) => norm(f.name) === 'alert')) add('Alert', d.pb); else if (/^Lepori/.test(d.race?._camp?.sheet || '')) add('Hare-Trigger', d.pb);
+  if (lv('Ranger') >= 3 && sub('Ranger') === 'Gloom Stalker') add('Gloom Stalker', d.ab.wis.mod);
+  if (lv('Rogue') >= 3 && sub('Rogue') === 'Swashbuckler') add('Swashbuckler', d.ab.cha.mod);
+  if (lv('Sorcerer') >= 3 && sub('Sorcerer') === 'Haunted') add('Haunted', d.ab.cha.mod);
+  if (lv('Wizard') >= 3 && ['War Magic', 'Chronurgy'].includes(sub('Wizard'))) add(sub('Wizard'), d.ab.int.mod);
+  if (lv('Paladin') >= 7 && sub('Paladin') === 'Watchers') add('Aura of the Sentinel', d.pb);
+  if (lv('Barbarian') >= 10 && sub('Barbarian') === 'Lightning Vessel') add('Lightning Reflexes', Math.max(1, d.ab.con.mod));
+  const adv = lv('Barbarian') >= 7 || (sub('Fighter') && ['Champion', 'Nightwatcher'].includes(sub('Fighter'))) || sub('Rogue') === 'Assassin' || (lv('Rogue') >= 13 && sub('Rogue') === 'Scout') || (lv('Warlock') >= 10 && sub('Warlock') === 'Future You') || (lv('Warlock') >= 6 && sub('Warlock') === 'Parasite');
+  return { total: d.ab.dex.mod + parts.reduce((n, [, v]) => n + v, 0), parts, adv: !!adv };
 }
 // World of Warcraft optional features (featurechoices: replaces): is the PHB'24 feature replaced, which Pet Specialization
 function replacedByOption(st, cls, feature) { return replacedFeatures(st).has(`${cls}|${feature}`); }
