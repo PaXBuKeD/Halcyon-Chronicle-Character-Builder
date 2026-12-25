@@ -53,7 +53,7 @@ function migrate(o) {
   return o;
 }
 let told = false;
-const isBlank = () => JSON.stringify(migrate({ ...st, mode: '' })) === JSON.stringify(migrate({ ...R.newCharacter(), mode: '' }));
+const isBlank = () => JSON.stringify(migrate({ ...st, mode: '', levels: st.levels.filter((l) => l.cls), start5: undefined, seen: undefined })) === JSON.stringify(migrate({ ...R.newCharacter(), mode: '' }));
 function save() {
   let ok = true;
   if (RB) { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { ok = false; } }
@@ -103,23 +103,31 @@ const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infer
 function startRules(d) {
   if (RB) return;
   if (d.level >= 2 && d.level <= 4) d.issues.push('Class และ Level: ตัวละครใหม่เริ่มได้ที่ Level 1 หรือ Level 5 เท่านั้น (R01)');
-  if (d.level >= 5 && !st.start5) d.issues.push('Magic Item และของ Level 5: ยังไม่ได้ติ๊กรับ 500 GP และ 40 DT ของการเริ่มที่ Level 5');
+  if (d.level >= 5 && !st.start5) d.issues.push('เงินและ DT ของ Level 5: ยังไม่ได้ติ๊กรับ 500 GP และ 40 DT');
+  // nothing chosen yet: one "pick a Class" line is enough, the first Class picked fills every level
+  if (st.levels.length > 1 && st.levels.every((l) => !l.cls)) d.issues = d.issues.filter((t) => !/^Level [2-9]: ยังไม่ได้เลือก Class/.test(t));
   const rare = (st.languages || []).filter((l) => RARE_LANGUAGES.includes(l));
   if (rare.length) d.warnings.push(`ภาษา ${rare.join(' และ ')} เป็นภาษาหายาก เลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (C07)`);
+}
+// A new character is only reminded about steps already visited; the last step shows everything. (no list = an older draft or a rebuild: all visited)
+const visited = (k) => !st.seen || tab === 'export' || k === tab || st.seen.includes(k);
+function enterTab(k) {
+  if (st.seen && !st.seen.includes(tab)) { st.seen.push(tab); save(); }
+  tab = k; if (k === 'levels') foldDone(R.derive(db, st));
 }
 function render() {
   const d = R.derive(db, st); lastD = d; startRules(d);
   $('#side').innerHTML = sidebar(d);
   const m = modeOf();
   if (!m) { $('#tabs').innerHTML = ''; $('#side').innerHTML = ''; $('#nextbar').innerHTML = ''; $('#panel').innerHTML = landing(); return; }
-  const tabs = [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
+  const tabs = [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตน'], ['export', 'ส่งออก']];
   // a rebuild keeps the gear, money and story already on the sheet
   if (RB) { for (const k of ['equipment', 'shop', 'details']) tabs.splice(tabs.findIndex(([x]) => x === k), 1); tabs[tabs.length - 1][1] = 'ตรวจและส่ง'; }
   if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
   const todo = todoByTab(d);
   const at = tabs.findIndex(([k]) => k === tab);
-  $('#tabs').innerHTML = `<div class="modebar">${RB ? `<a class="btnlink" href="${esc(rbBack())}">◀ Halcyon Desk</a>` : btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${RB ? `Rebuild: ${esc(st.rebuild.name)} (Level ${st.rebuild.level})` : 'สร้างตัวละครใหม่'}</span></div><div class="steps">`
-    + tabs.map(([k, l], i) => { const n = todo[k]?.length || 0; return `<button class="step ${tab === k ? 'on' : ''} ${n ? 'todo' : i < at ? 'done' : ''}" data-action="tab" data-tab="${k}" ${tab === k ? 'aria-current="step"' : ''}><span class="num">${!n && i < at ? '✓' : i + 1}</span><span class="lbl">${l}</span>${n ? `<span class="cnt" title="ยังต้องทำ ${n} อย่าง">${n}</span>` : ''}</button>`; }).join('') + '</div>';
+  $('#tabs').innerHTML = `<div class="modebar">${RB ? `<a class="btnlink" href="${esc(rbBack())}">◀ Halcyon Desk</a>` : btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${RB ? `Rebuild: ${esc(st.rebuild.name)} (Level ${st.rebuild.level})` : `<b>${esc(st.name || 'ตัวละครใหม่')}</b>${d.levelRows.length ? ` · HP ${d.hp.total || '-'} · AC ${wornAc(d).ac} · ${esc(classString(db, st, d))}` : ''}`}</span></div><div class="steps">`
+    + tabs.map(([k, l], i) => { const n = visited(k) ? todo[k]?.length || 0 : 0, past = visited(k) && i < at && !n; return `<button class="step ${tab === k ? 'on' : ''} ${n ? 'need' : past ? 'done' : ''}" data-action="tab" data-tab="${k}" ${tab === k ? 'aria-current="step"' : ''}><span class="num">${past ? '✓' : i + 1}</span><span class="lbl">${l}</span>${n ? `<span class="cnt" title="ยังต้องทำ ${n} อย่าง">${n}</span>` : ''}</button>`; }).join('') + '</div>';
   // bottom bar: back / next and what is left on this page
   const prev = tabs[at - 1], next = tabs[at + 1], left = todo[tab] || [];
   $('#nextbar').innerHTML = `${prev ? `<button data-action="tab" data-tab="${prev[0]}">← ${prev[1]}</button>` : '<span></span>'}
@@ -165,7 +173,7 @@ const SLOT_TAB = { bg: 'background', species: 'species' };
 const OWNER_TAB = { bg: 'background', Background: 'background', species: 'species', Species: 'species' };
 // the step that holds the control for this to-do item (a feat from the Background is answered on the Background step)
 function issueTab(t, d) {
-  if (/Magic Item/.test(t)) return 'equipment';
+  if (/Magic Item|^เงินและ DT/.test(t)) return 'equipment';
   if (/เตรียม/.test(t)) return 'prepare';
   if (/^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
   if (/^Species|^ภาษา|Size|เลือก Species/.test(t)) return 'species';
@@ -195,8 +203,9 @@ function landing() {
   return `<section class="landing">${draftList()}<h2>จะทำอะไร</h2><div class="choices">
     <div class="choice"><h3>🆕 สร้างตัวละครใหม่</h3>
       <p>ทำทีละขั้น: Ability → Species → Background → Class → อุปกรณ์และร้านค้า → ตัวตน → ลง Google Sheet</p>
-      <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
-      ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
+      <p><b>เริ่มที่ Level ไหน</b> <span class="muted">(ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a> เปลี่ยนทีหลังได้)</span></p>
+      <div class="startlv">${btn('<b>Level 1</b><small>ไล่ Level จากการเล่น</small>', 'startCreate', 'data-level="1"', 'primary')}
+      ${btn(`<b>Level 5</b><small>ได้ ${START5.gp} GP, ${START5.dt} DT และ Magic Item 1 ชิ้น</small>`, 'startCreate', 'data-level="5"', 'primary')}</div>
       <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload"></label></p>
     </div>
     <div class="choice"><h3>🛠️ เล่นตัวละครที่มี Sheet แล้ว <span class="tag">Beta</span></h3>
@@ -232,14 +241,14 @@ function sidebar(d) {
   }).join('');
   const always = d.grants.filter((g) => g.picked?.length).map((g) => `${g.picked.join(', ')} <span class="muted">(${esc(g.label)})</span>`).join('<br>');
   const slots = d.slots.length ? d.slots.map((n, i) => `Lv${i + 1}×${n}`).join(' ') : '';
-  const todo = todoByTab(d);
-  const todoBox = d.issues.length
-    ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
+  const todo = todoByTab(d), open = Object.keys(TAB_NAMES).filter((k) => todo[k] && visited(k)), later = Object.keys(TAB_NAMES).filter((k) => todo[k] && !visited(k));
+  const wait = later.length ? `<p class="later">ขั้นถัดไป: ${later.map((k) => TAB_NAMES[k]).join(', ')}</p>` : '';
+  const todoBox = !open.length && later.length ? `<div class="todo done">✓ ขั้นที่เปิดแล้วครบทุกข้อ${wait}</div>` : d.issues.length
+    ? `<div class="todo"><b>ยังต้องทำ ${open.reduce((n, k) => n + todo[k].length, 0)} อย่าง</b>${open.map((k) => [k, todo[k]]).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}${wait}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
-  return `${todoBox}
-  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${RB ? 'ตรวจและส่ง' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
-  <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
-  <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
+  const files = `<div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${RB ? 'ตรวจและส่ง' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>`;
+  return `<h3 class="who">${esc(st.name || 'ตัวละครใหม่')}</h3>
+  <div class="muted">${d.levelRows.length ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
   <div class="stats">
     <div><span>HP</span><b>${d.hp.total || '-'}</b></div>
@@ -249,6 +258,7 @@ function sidebar(d) {
     <div${d.speedNote ? ` title="${esc(d.speedNote)}"` : ''}><span>Speed</span><b>${esc(String(d.speed))}</b></div>
   </div>
   <div class="abils">${ab}</div>
+  ${todoBox}${files}
   ${d.hp.rows.length ? details(`HP ${d.hp.total} มาจากไหน`, `<table class="tbl small">${hpRows}</table><p class="muted">Level 1 ได้ Hit Die เต็ม Level ต่อไปใช้ค่าเฉลี่ย (ตามที่ Sheet คำนวณ)</p>`) : ''}
   ${details('AC', d.acOptions.map((o) => `<div>${esc(o.label)}: <b>${o.ac}</b></div>`).join('') + '<p class="muted">เกราะที่สวมดูในหน้าอุปกรณ์ Sheet จะคิด AC จากเกราะที่เลือกในช่อง Equipped Items</p>')}
   ${sk ? details(`Skill (${Object.keys(d.skills).length})`, `<ul>${sk}</ul>`) : ''}
@@ -276,7 +286,7 @@ function basics(d) {
   <section><h2>ข้อมูลตัวละคร</h2>
     <label>ชื่อตัวละคร <input data-path="name" value="${esc(st.name)}"></label>
     <label>ชื่อผู้เล่น <input data-path="player" value="${esc(st.player)}"></label>
-    ${RB ? '' : `<p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) ไปเพิ่ม Level ทีละขั้นในหน้า Class และ Level</p>`}
+    ${RB ? '' : `<p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) สลับได้ในหน้า Class และ Level</p>`}
   </section>
   <section><h2>Ability Score</h2>
     <div class="row">${['pointbuy', 'array'].map((m) => `<label class="radio"><input type="radio" name="am" data-path="abilityMethod" value="${m}" ${method === m ? 'checked' : ''}> ${m === 'pointbuy' ? 'Point Buy (27 แต้ม)' : 'Standard Array (15, 14, 13, 12, 10, 8)'}</label>`).join('')}</div>
@@ -472,22 +482,43 @@ function profUI(d, filter) {
 // ---------- 4. levels ----------
 function levels(d) {
   const max = RB ? st.rebuild.level : CONFIG.createMaxLevel || 5;
-  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ${RB ? `Rebuild ต้องครบ Level ${max} เท่าเดิม เปลี่ยน Class ของแต่ละ Level ได้` : `ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}`}</p>`;
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ${RB ? `Rebuild ต้องครบ Level ${max} เท่าเดิม เปลี่ยน Class ของแต่ละ Level ได้` : `เริ่มได้ที่ Level 1 หรือ Level ${max}`}</p>`;
+  if (!RB) h += `<div class="seg" role="group" aria-label="Level เริ่มต้น"><span>เริ่มที่</span>${[1, max].map((n) => btn(`Level ${n}`, 'setStart', `data-level="${n}" aria-pressed="${st.levels.length === n}"`, st.levels.length === n ? 'on' : '')).join('')}${st.levels.length > 1 && d.levelRows.some((r) => !fold.has(r.index) && levelDone(d, r)) ? btn('ย่อ Level ที่ครบแล้ว', 'foldAll', '', 'plain') : ''}</div>`;
+  if (st.levels.length > 1 && st.levels.every((l) => !l.cls)) return h + `<div class="card"><div class="cardhead"><b>Class</b> ${sel('levels.0.cls', db.campaign.classes.map((c) => c.name), '', '— เลือก Class —')} <span class="muted">เว็บใส่ให้ครบทั้ง ${st.levels.length} Level แล้วเปลี่ยนทีละ Level เป็น Multiclass ได้</span></div></div></section>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
     else h += `<div class="card"><div class="cardhead"><b>Level ${i + 1}</b> ${sel(`levels.${i}.cls`, db.campaign.classes.map((c) => c.name), lv.cls, '— เลือก Class —')} <span class="warn">เลือก Class ที่จะได้ Level นี้</span></div></div>`;
   });
-  if (st.levels.length < max) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
-  if (st.levels.length) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
+  if (RB && st.levels.length < max) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
+  if (RB && st.levels.length) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
   return h + wildShapeCard(d) + '</section>';
 }
 
+// Finished levels fold into one line. They fold when the step is opened (or by button), never under the player's hands.
+let fold = new Set();
+const short = (x, n) => (x || []).filter(Boolean).length < n;
+function levelDone(d, row) {
+  const { lv } = row, n = row.charLevel, slots = [`L${n}`, `FS${n}`];
+  if (!row.clsName || d.issues.some((t) => t.startsWith(`Level ${n}:`))) return false;
+  if ((d.feats || []).some((f) => slots.includes(f.slot) && d.issues.some((t) => t.startsWith(f.name + ':')))) return false;
+  if (R.levelChoices(db, st, d, row).some((c) => (c.type === 'spells' && (short(lv.spells?.cantrips, c.cantrips || 0) || short(lv.spells?.book, c.book || 0))) || (c.type === 'optional' && short(lv.options?.[c.name], c.count)))) return false;
+  if (d.grants.some((g) => !g.fixed && g.kind !== 'expanded' && (g.row != null ? g.row === row.index : g.owner === lv.cls && g.level === row.classLevel) && short(g.picked, g.count || 1))) return false;
+  return ![...(d.toolChoices || []), ...(d.langChoices || [])].some((x) => x.row === row.index && ['class', 'feature', 'sub'].includes(x.owner) && short(x.picked, x.count));
+}
+function foldDone(d) { fold = new Set(st.levels.length > 1 ? d.levelRows.filter((r) => levelDone(d, r)).map((r) => r.index) : []); }
+function levelPicks(row) {
+  const { lv } = row, a = lv.asi || {}, name = (f) => (typeof f === 'string' ? f : f?.name || f?.sheet || '');
+  const all = [lv.subclass && (R.campSubclasses(db, lv.cls).find((s) => s.sheet === lv.subclass)?.name || lv.subclass), a.mode === 'feat' ? name(a.feat) : Object.entries(a.ab || {}).filter(([, v]) => +v).map(([k, v]) => `${R.ABIL_SHORT[k]} +${v}`).join(' '), lv.order, name(lv.fightingStyle),
+    ...[lv.skills, lv.expertise, lv.bonusSkills, lv.subSkills, lv.mastery, ...Object.values(lv.options || {}), ...Object.values(lv.fc || {}), lv.spells?.cantrips, lv.spells?.book].flatMap((x) => [].concat(x || []))].filter((x) => x && typeof x === 'string');
+  return all.length ? all.slice(0, 5).join(', ') + (all.length > 5 ? ` และอีก ${all.length - 5}` : '') : 'ไม่มีอะไรต้องเลือก';
+}
 function levelCard(d, row) {
+  if (fold.has(row.index)) return `<button class="lvrow" data-action="foldLv" data-i="${row.index}" aria-expanded="false"><span class="tick">✓</span><b>Level ${row.charLevel}</b><span>${esc(row.lv.cls)} ${row.classLevel}</span><span class="picks">${esc(levelPicks(row))}</span><span class="edit">เปิดแก้</span></button>`;
   const i = row.index; const lv = row.lv; const cls = row.cls;
   const p = `levels.${i}`;
   const classOpts = db.campaign.classes.map((c) => c.name);
-  let h = `<div class="card"><div class="cardhead"><b>Level ${row.charLevel}</b> ${sel(`${p}.cls`, classOpts, lv.cls, '— Class —')} <span class="muted">${esc(lv.cls)} Level ${row.classLevel}</span></div>`;
+  let h = `<div class="card"><div class="cardhead"><b>Level ${row.charLevel}</b> ${sel(`${p}.cls`, classOpts, lv.cls, '— Class —')} <span class="muted">${esc(lv.cls)} Level ${row.classLevel}</span>${st.levels.length > 1 && levelDone(d, row) ? btn('✓ ครบแล้ว ย่อ', 'foldLv', `data-i="${i}"`, 'plain') : ''}</div>`;
   if (i > 0 && !d.levelRows.slice(0, i).some((r) => r.clsName === lv.cls)) {
     const abBefore = R.abilitiesBefore(db, st, d, row.charLevel);
     const ok = d.classOrder.slice(0, d.classOrder.indexOf(lv.cls) + 1).every((c) => R.meetsPrimary(R.getClass(db, c), abBefore));
@@ -675,7 +706,7 @@ function equipment(d) {
   const mi = st.magicItem || {};
   const cur = LEVEL5_ITEMS.find((x) => x.name === mi.name);
   const magicUI = `<h3>Level 5: Magic Item และของที่ได้เพิ่ม</h3>
-    <label class="radio block"><input type="checkbox" data-path="start5" ${st.start5 ? 'checked' : ''}> สร้างตัวละครเริ่มที่ Level 5 (ได้ ${START5.gp} GP และ ${START5.dt} DT เพิ่ม)</label>
+    ${lv5 ? `<label class="radio block"><input type="checkbox" data-path="start5" ${st.start5 ? 'checked' : ''}> รับ ${START5.gp} GP และ ${START5.dt} DT ของการเริ่มที่ Level 5</label>` : ''}
     ${lv5 ? `<label>Magic Item 1 ชิ้น (ตามกฎ R01) ${sel('magicItem.name', LEVEL5_ITEMS.map((x) => [x.name, `${x.name} · เหมาะกับ ${x.suits}`]), mi.name)}</label>
       ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_WEAPONS, mi.weapon)}</label>` : ''}
       ${cur?.r08 ? '<p class="muted">ในแคมเปญนี้ Wraps of Unarmed Power ใช้กับ natural weapon ได้ (R08)</p>' : ''}
@@ -714,7 +745,7 @@ function exportPanel(d) {
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
     <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
     ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
-    ${btn('+ สร้างอีกตัว', 'startCreate')}</section>`;
+    ${btn('+ สร้างอีกตัว', 'home')}</section>`;
 }
 
 // Onto the sheet: Tally fills the player's copy, or the player imports the file through the sheet's own menu
@@ -894,7 +925,7 @@ function onClick(ev) {
   if (!b || b.tagName === 'INPUT') return;
   const a = b.dataset.action;
   const d = R.derive(db, st);
-  if (a === 'tab') { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
+  if (a === 'tab') { enterTab(b.dataset.tab); render(); window.scrollTo(0, 0); }
   if (a === 'pickSpecies') {
     openPicker({
       title: 'เลือก Species', selected: st.species.sheet ? [st.species.sheet] : [], items: db.campaign.species.map((s) => {
@@ -1090,7 +1121,14 @@ function onClick(ev) {
     });
   }
   if (a === 'home') { if (RB) return; save(); atHome = true; render(); window.scrollTo(0, 0); return; }
-  if (a === 'startCreate') { show('', R.newCharacter()); return; }
+  if (a === 'startCreate') { const five = b.dataset.level === '5'; show('', { ...R.newCharacter(), levels: Array.from({ length: five ? 5 : 1 }, () => ({ cls: '' })), start5: five, seen: [] }); return; }
+  if (a === 'setStart') {
+    const n = +b.dataset.level; if (n === st.levels.length && !!st.start5 === (n === 5)) return;
+    if (n === 1 && st.levels.slice(1).some((l) => l.cls) && !confirm('เปลี่ยนเป็น Level 1 ตัวเลือกของ Level 2 ขึ้นไปจะหายไป เปลี่ยนไหม')) return;
+    update((s) => { while (s.levels.length < n) s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); s.levels.length = n; s.start5 = n === 5; if (n === 1) delete s.magicItem; R.pruneLevels(db, s); }); return;
+  }
+  if (a === 'foldLv') { const i = +b.dataset.i; if (fold.has(i)) fold.delete(i); else fold.add(i); render(); return; }
+  if (a === 'foldAll') { foldDone(d); render(); return; }
   if (a === 'openDraft') { const o = Drafts.load(b.dataset.id); if (o) show(b.dataset.id, o); else render(); return; }
   if (a === 'delDraft') {
     if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
@@ -1210,7 +1248,7 @@ function onChange(ev) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
       const m = p.match(/^levels\.(\d+)\.cls$/);
-      if (m) { R.changeLevelClass(db, s, +m[1], v); return; }
+      if (m) { const first = !s.levels[+m[1]].cls, was = s.levels[0].cls; const all = !RB && v && +m[1] === 0 && !first && s.levels.length > 1 && s.levels.every((l) => l.cls === was) && confirm(`เปลี่ยนทุก Level จาก ${was} เป็น ${v} เลยไหม\n(กดยกเลิก = เปลี่ยนเฉพาะ Level 1)`); R.changeLevelClass(db, s, +m[1], v); if (first) s.levels.forEach((l, j) => { if (j > 0 && !l.cls) R.changeLevelClass(db, s, j, v); }); if (all) s.levels.forEach((l, j) => { if (j) R.changeLevelClass(db, s, j, v); }); return; }
       setPath(s, p, v);
       if (p === 'background.asiMode') s.background.asi = {};
       if (p === 'abilityMethod') s.base = v === 'array' ? { str: '', dex: '', con: '', int: '', wis: '', cha: '' } : { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
