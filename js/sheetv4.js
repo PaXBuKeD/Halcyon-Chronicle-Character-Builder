@@ -24,9 +24,10 @@ const lvlOf = (d, c) => d.classLevels?.[c] || 0;
 // names of the features a feature points to inside its text (refSubclassFeature / refClassFeature entries)
 // When the feature asks for a choice ("choose one of the following options": Divine Order, Blessed Strikes...), only the
 // picked option is listed (chosen: the character's picks, e.g. the order and the feature choices).
-function refNames(fd, chosen = []) {
+// intro: the subclass's opening feature holds features, not options, whatever its flavour text says ("When you choose this subclass...")
+function refNames(fd, chosen = [], intro = false) {
   const out = [];
-  const choice = /choose one|one of the following|of your choice|you choose/i.test(JSON.stringify((fd.entries || []).filter((e) => typeof e === 'string')));
+  const choice = !intro && /choose one|one of the following|of your choice|you choose/i.test(JSON.stringify((fd.entries || []).filter((e) => typeof e === 'string')));
   const walk = (e) => {
     if (Array.isArray(e)) return e.forEach(walk);
     if (!e || typeof e !== 'object') return;
@@ -72,7 +73,7 @@ export function featureGroups(db, st, d) {
       // features a feature lists inside itself (the subclass's first feature holds Wizardly Quill, Awakened Spellbook...)
       if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
         if (!SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, f.data.name);
-        refNames(f.data, chosen).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n)) && !(env && n !== env && ['Desert', 'Sea', 'Tundra'].includes(n))).forEach((n) => push(g, withPick(n, row, st)));
+        refNames(f.data, chosen, own.includes(norm(f.data.name))).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n)) && !(env && n !== env && ['Desert', 'Sea', 'Tundra'].includes(n))).forEach((n) => push(g, withPick(n, row, st)));
       }
       // one-off choices of the feature (Land: Arid, Hunter's Prey: Colossus Slayer)
       // (an option already listed by its own name, e.g. Potent Spellcasting, is not repeated as "Elemental Fury: ...")

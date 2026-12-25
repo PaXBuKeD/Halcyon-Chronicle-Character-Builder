@@ -343,13 +343,13 @@ export function featureNotes(db, st, d) {
     if (!out[k]) out[k] = (head ? head + '\n\n' : '') + body;
   };
   for (const row of d.levelRows) {
-    for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data) add(f.data.name, f.data.entries, `${row.clsName} ${row.classLevel}`);
+    // a feature can hold features inside features (Spellfire Burst → Bolstering Flames, Channel Divinity → Turn Undead)
+    const inner = (list, head) => { for (const e of list || []) if (e && typeof e === 'object' && e.entries) { if (e.name) add(e.name, e.entries, head); inner(e.entries, head); } };
+    for (const f of classFeaturesAt(db, row.cls, row.classLevel)) if (f.data) { add(f.data.name, f.data.entries, `${row.clsName} ${row.classLevel}`); inner(f.data.entries, `${row.clsName} ${row.classLevel}`); }
     const sc = row.lv.subclass ? getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName];
     if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
       add(f.data.name, f.data.entries, `${sc._camp.name} (${row.clsName} ${row.classLevel})`);
-      // a feature can hold features inside features (Spellfire Burst → Bolstering Flames)
-      const inner = (list) => { for (const e of list || []) if (e && typeof e === 'object' && e.entries) { if (e.name) add(e.name, e.entries, sc._camp.name); inner(e.entries); } };
-      inner(f.data.entries);
+      inner(f.data.entries, sc._camp.name);
     }
   }
   for (const e of d.race?.entries || []) if (e && typeof e === 'object' && e.name) add(e.name, e.entries, d.race._camp?.display);
