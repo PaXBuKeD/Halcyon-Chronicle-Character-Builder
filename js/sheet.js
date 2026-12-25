@@ -7,7 +7,7 @@ import { findItem } from './equip.js';
 import { beastText } from './wildshape.js';
 import { shopState, itemNote, priceText } from './shop.js';
 import { choicesAt, lineOf, featChoiceDefs } from './featurechoices.js';
-import { magicItemOf, START5 } from './magicitems.js';
+import { magicItemOf, START5, weaponNote } from './magicitems.js';
 
 const BASE_CELLS = { str: 'C16', dex: 'C21', con: 'C26', int: 'C31', wis: 'C36', cha: 'C41' };
 // Spell blocks on v2.1: [rows, [bubbleCol, nameCol]...]
@@ -146,7 +146,7 @@ export function buildSheetPayload(db, st, d, equip) {
     }
     if (mi) {
       const data = mi.data && (db.itemsByName.get(norm(mi.data)) || [])[0];
-      const basic = mi.weapon ? '+1 bonus to attack and damage rolls made with this magic weapon.' : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '';
+      const basic = mi.weapon ? weaponNote(mi) : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '';
       const text = `Magic Item (Level 5)${mi.r08 ? ' · ปรับในแคมเปญ: ใช้กับ natural weapon ได้ (R08)' : ''}` + (data?.entries ? '\n\n' + entriesToText(data.entries) : basic ? '\n\n' + basic : '');
       if (mi.gear) notes.AC45 = text;
       if (mi.attack) notes.R32 = text;

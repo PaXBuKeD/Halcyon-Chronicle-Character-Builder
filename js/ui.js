@@ -4,7 +4,7 @@ import { norm, key, spellFilter } from './data.js';
 import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
-import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
+import { LEVEL5_ITEMS, PLUS1_CHOICES, BY_HAND_NOTE, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
 import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
@@ -98,8 +98,17 @@ const btn = (label, action, data = '', cls = '') => `<button class="${cls}" data
 
 // ---------- render ----------
 let lastD = null;
+// Rules for a new character only (R01, C07). They stay out of rules.js because Halcyon Desk uses that file for characters of every Level.
+const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon', 'Old Valdorish', 'Siderean'];
+function startRules(d) {
+  if (RB) return;
+  if (d.level >= 2 && d.level <= 4) d.issues.push('Class และ Level: ตัวละครใหม่เริ่มได้ที่ Level 1 หรือ Level 5 เท่านั้น (R01)');
+  if (d.level >= 5 && !st.start5) d.issues.push('Magic Item และของ Level 5: ยังไม่ได้ติ๊กรับ 500 GP และ 40 DT ของการเริ่มที่ Level 5');
+  const rare = (st.languages || []).filter((l) => RARE_LANGUAGES.includes(l));
+  if (rare.length) d.warnings.push(`ภาษา ${rare.join(' และ ')} เป็นภาษาหายาก เลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (C07)`);
+}
 function render() {
-  const d = R.derive(db, st); lastD = d;
+  const d = R.derive(db, st); lastD = d; startRules(d);
   $('#side').innerHTML = sidebar(d);
   const m = modeOf();
   if (!m) { $('#tabs').innerHTML = ''; $('#side').innerHTML = ''; $('#nextbar').innerHTML = ''; $('#panel').innerHTML = landing(); return; }
@@ -314,7 +323,7 @@ function species(d) {
     html += grantsUI(d, (g) => g.owner === 'Species');
     html += profUI(d, (x) => x.owner === 'species');
   }
-  html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา (ภาษาประจำเผ่า 1 และภาษามาตรฐาน 1 ดู C07)</p>
+  html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา คือภาษาประจำเผ่า 1 (ดูหน้าเผ่าใน C02) และภาษามาตรฐาน 1 ภาษาหายากเลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (ดู C07)</p>
     ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l), st.languages[i])).join(' ')}
     ${d.extraLanguages.length ? `<p>ภาษาที่ได้เพิ่มจาก Class / Background / Feat / Subclass: ${d.extraLanguages.map((x) => `<b>${esc(x.name)}</b> <span class="muted">(${esc(x.from)})</span>`).join(', ')}</p>` : ''}</section>`;
   return html;
@@ -348,7 +357,7 @@ function background(d) {
     const skc = R.bgSkillChoice(bg);
     if (skc) html += skillPicker('background.choices.skills', skc.count, skc.from, 'เลือก Skill เพิ่ม');
     const pu = profUI(d, (x) => x.owner === 'bg');
-    if (pu) html += `<h4>Tool และภาษา</h4>${pu}${d.toolChoices.some((c) => c.owner === 'bg' && c.def) ? '<p class="muted">Tool ของ Background นี้มาจากเล่มอื่น เปลี่ยนเป็น Tool ใดก็ได้จาก Player\'s Handbook (2024) แทนได้ (กฎ C05 ข้อ 1)</p>' : ''}`;
+    if (pu) html += `<h4>Tool และภาษา</h4>${pu}${d.toolChoices.some((c) => c.owner === 'bg' && c.def) ? '<p class="muted">Tool ของ Background นี้มาจากเล่มอื่น เปลี่ยนเป็น Tool ใดก็ได้จาก Player\'s Handbook (2024) แทนได้ (กฎ C05 ข้อ 3)</p>' : ''}`;
     // feat
     const opts = R.bgFeatOptions(db, bg);
     if (opts.length === 1 && opts[0].fixed) {
@@ -532,14 +541,14 @@ function choiceUI(d, row, c, p) {
         // Level 19 Epic Boon: a feat only (Epic Boon feats first; any other feat the character qualifies for also works)
         let h = '<div class="pick"><b>Epic Boon</b> <span class="muted">เลือก Epic Boon หรือ Feat อื่นที่ผ่านเงื่อนไข</span>';
         if (a.mode !== 'feat') h += ` <label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="feat"> เลือก Feat</label>`;
-        else h += featChooser(`${p}.asi.feat`, a.feat, ['epicBoons', 'generalFeats', 'originFeats', 'darkGifts'], 'Epic Boon / Feat', `L${row.charLevel}`);
+        else h += featChooser(`${p}.asi.feat`, a.feat, ['epicBoons', 'generalFeats', 'originFeats'], 'Epic Boon / Feat', `L${row.charLevel}`);
         return h + '</div>';
       }
       let h = `<div class="pick"><b>Ability Score Improvement</b> <label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="asi" ${a.mode === 'asi' ? 'checked' : ''}> เพิ่ม Ability Score</label><label class="radio"><input type="radio" name="asi${row.index}" data-path="${p}.asi.mode" value="feat" ${a.mode === 'feat' ? 'checked' : ''}> รับ Feat</label>`;
       if (a.mode === 'asi') {
         h += '<div class="row">' + R.ABIL.map((k) => `<label>${R.ABIL_SHORT[k]} ${sel(`${p}.asi.ab.${k}`, ['1', '2'], a.ab?.[k], '0')}</label>`).join('') + '</div><p class="muted">รวมได้ +2 (ค่าเดียว +2 หรือสองค่า +1)</p>';
       }
-      if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'darkGifts', 'feats2014'], 'Feat', `L${row.charLevel}`);
+      if (a.mode === 'feat') h += featChooser(`${p}.asi.feat`, a.feat, ['generalFeats', 'originFeats', 'feats2014'], 'Feat', `L${row.charLevel}`);
       return h + '</div>';
     }
     case 'fightingStyle': {
@@ -668,14 +677,14 @@ function equipment(d) {
   const magicUI = `<h3>Level 5: Magic Item และของที่ได้เพิ่ม</h3>
     <label class="radio block"><input type="checkbox" data-path="start5" ${st.start5 ? 'checked' : ''}> สร้างตัวละครเริ่มที่ Level 5 (ได้ ${START5.gp} GP และ ${START5.dt} DT เพิ่ม)</label>
     ${lv5 ? `<label>Magic Item 1 ชิ้น (ตามกฎ R01) ${sel('magicItem.name', LEVEL5_ITEMS.map((x) => [x.name, `${x.name} · เหมาะกับ ${x.suits}`]), mi.name)}</label>
-      ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_WEAPONS, mi.weapon)}</label>` : ''}
+      ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_CHOICES, mi.weapon)}</label>${magicItemOf(st)?.byHand ? `<p class="warn">${BY_HAND_NOTE}</p>` : ''}` : ''}
       ${cur?.r08 ? '<p class="muted">ในแคมเปญนี้ Wraps of Unarmed Power ใช้กับ natural weapon ได้ (R08)</p>' : ''}
       <p class="muted">ตัวละครที่เริ่ม Level 1 ก็ได้เลือก Magic Item 1 ชิ้นเมื่อขึ้นถึง Level 5 ส่วน 500 GP และ 40 DT ได้เฉพาะตัวที่สร้างเริ่มที่ Level 5</p>`
     : '<p class="muted">เลือก Magic Item ได้เมื่อตัวละครถึง Level 5</p>'}`;
   return `<section><h2>อุปกรณ์เริ่มต้น</h2>
     ${optUI(e.cOpts, 'equipment.classOpt', st.equipment.classOpt, 'c', `จาก Class (${esc(d.classOrder[0] || '-')})`)}
     ${optUI(e.bOpts, 'background.equip', st.background.equip, 'b', `จาก Background (${esc(st.background.sheet || '-')})`)}
-    ${e.nonCore.length ? `<p class="warn">ชุดของ Background มีของจากหนังสือเล่มอื่น (${e.nonCore.map((l) => esc(l.name)).join(', ')}) ตามกฎ C05 อาจต้องรับ 50 GP แทน ให้ DM ตรวจ</p>` : ''}
+    ${e.nonCore.length ? `<p class="warn">ชุดของ Background มีของจากหนังสือเล่มอื่น (${e.nonCore.map((l) => esc(l.name)).join(', ')}) ตามกฎ C05 ต้องรับ 50 GP แทนชุดนี้ ยกเว้นของจุกจิกที่ไม่มีผลทางกฎ</p>` : ''}
     ${e.notes.length ? `<p class="warn">${e.notes.map(esc).join('<br>')}</p>` : ''}
     <h4>รวม</h4><ul>${e.items.map((i) => `<li>${i.qty > 1 ? i.qty + ' × ' : ''}${esc(i.name)}</li>`).join('')}</ul><p><b>เงิน: ${e.money.text}</b></p>
     <p class="muted">ปืนต้องซื้อหรือสร้างเองตามกฎ R04 ซื้อได้ที่แท็บร้านค้า</p>${magicUI}</section>`;
@@ -711,7 +720,7 @@ function exportPanel(d) {
 // Onto the sheet: Tally fills the player's copy, or the player imports the file through the sheet's own menu
 function sheetForms() {
   return `${CONFIG.tallyApi ? T.cardHtml(st.tallyUrl, st.name, CONFIG.links?.sheet21Copy) : ''}<details class="card"${CONFIG.tallyApi ? '' : ' open'}><summary>วิธีสำรอง: นำเข้าไฟล์ .json เอง</summary>
-    <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
+    <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Halcyon Chronicle GSheet 2.1</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
     <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
     <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
     <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
@@ -756,7 +765,7 @@ function shopPanel(d) {
   // summary for the thread
   const text = shopSummary(st, S);
   if (text) {
-    h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
+    h += `<section><h3>สรุปการซื้อขาย (แนบใน Ticket ได้)</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
     h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนให้ Tally กรอก Sheet หรือนำเข้าไฟล์</p></section>`;
   }
   return h;
@@ -1126,6 +1135,7 @@ function onClick(ev) {
     const say = (t) => { $('#ownErr').textContent = t; }, cp = Math.round(+$('#ownPrice').value * +$('#ownUnit').value), q = Math.floor(+$('#ownQty').value), g = customGood($('#ownName').value, cp, $('#ownW').value);
     if (!$('#ownName').value.trim()) return say('ใส่ชื่อของก่อน'); if (!(cp >= 1)) return say('ใส่ราคาต่อชิ้นก่อน'); if (!g || !(q >= 1 && q <= 999)) return say('ตรวจชื่อ ราคา จำนวน และน้ำหนักอีกครั้ง');
     const book = listedPrice(db, g.name); if (cp < book) return say(`${g.name} มีราคาในหนังสืออยู่แล้ว ${priceText(book)} เลือกจากรายการของร้าน หรือใส่ราคาตั้งแต่ราคานี้ขึ้นไป`);
+    if ((/[+]\d/.test(g.name) || db.items.some((i) => norm(i.name) === norm(g.name) && i.rarity && i.rarity !== 'none' && !/^(P|SC)\b/.test(i.type || ''))) && !confirm(`${g.name} เป็น Magic Item ซึ่งร้านค้าไม่ขายตาม R04 ซื้อได้เฉพาะที่ DM อนุญาต เพิ่มลงรายการไหม`)) return;
     update((s) => { s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || []; const same = s.shop.log.find((l) => l.act === 'buy' && l.id === g.id); if (same) same.qty += q; else s.shop.log.push({ act: 'buy', ...g, qty: q, sub: 'พิมพ์เอง' }); });
     return;
   }

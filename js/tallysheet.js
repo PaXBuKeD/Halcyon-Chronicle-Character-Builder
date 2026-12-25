@@ -67,7 +67,7 @@ export function cardHtml(url, name, copyUrl) {
     <ol class="howto"><li>ตรวจ Sheet อีกรอบ แล้วเปิด Ticket ใน #character-registry วางข้อความที่คัดลอกไว้ พร้อมประวัติของตัวละคร</li><li>พิมพ์ <code>!import ${esc(d.link)}</code> ใน Discord ให้ Avrae รู้จักตัวละคร</li></ol><p class="muted">ถ้ารูปตกแต่งใน Sheet ไม่ขึ้น เปิด Sheet ในคอมพิวเตอร์แล้วกด Allow access ที่แถบด้านบน 1 ครั้ง</p></div>` : '';
   return `<div class="card"><h3>📄 ให้ Tally ทำ Sheet ให้ <span class="tag">Beta</span></h3>
     <ol class="howto">
-      <li><a class="btnlink" href="${esc(copyUrl)}" target="_blank" rel="noopener">ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">Sheet จะอยู่ใน Google Drive ของคุณ</span></li>
+      <li><a class="btnlink" href="${esc(copyUrl)}" target="_blank" rel="noopener">📄 ทำสำเนา Halcyon Chronicle GSheet 2.1</a> <span class="muted">Sheet จะอยู่ใน Google Drive ของคุณ</span></li>
       <li>ในสำเนานั้นกด <b>Share</b> มุมขวาบน แล้วทำสองอย่าง
         <ul><li>เพิ่มอีเมลของ Tally เป็น <b>Editor</b> และเอาติ๊ก Notify people ออก<br><code>${esc(tally.bot)}</code> ${btn('คัดลอกอีเมล', 'tallyBot')}</li>
         <li>ตั้ง General access เป็น <b>Anyone with the link (Viewer)</b> ให้ DM และ Avrae เปิดได้</li></ul></li>

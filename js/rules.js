@@ -721,6 +721,8 @@ export function bgFeatProblem(db, st, d, bg) {
   const r = checkPrereq(db, st, d, fd.prerequisite, { charLevel: 0, slot: 'bg' });
   return r.ok ? '' : `Feat ${fd.name} ต้องเป็น ${r.why}`;
 }
+// Origin feats printed in more than one book: the latest print is used, whichever book the Background comes from (C05 rule 1, C06)
+const LATEST_FEAT = { survivor: 'RHW' };
 export function bgFeatOptions(db, bg) {
   const out = [];
   for (const f of bg.feats || []) {
@@ -732,8 +734,9 @@ export function bgFeatOptions(db, bg) {
     if (f.any) { out.push({ list: 'originFeats' }); continue; }
     const k = Object.keys(f).find((x) => f[x] === true);
     if (!k) continue;
-    const [nameRaw, source] = k.split('|');
+    const [nameRaw, printed] = k.split('|');
     const name = nameRaw.replace(/;.*/, '').trim();
+    const source = LATEST_FEAT[norm(name)] || printed;
     const fd = db.feats.find((x) => norm(x.name) === norm(name) && (!source || x.source.toLowerCase() === source.toLowerCase()))
       || db.feats.find((x) => norm(x.name) === norm(name));
     if (fd) out.push({ fixed: { name: fd.name, source: fd.source, variant: nameRaw.includes(';') ? nameRaw.split(';')[1].trim() : null } });

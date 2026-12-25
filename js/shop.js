@@ -156,7 +156,6 @@ export function shopSummary(st, state) {
   const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did} ตามรายการนี้`];
   for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}${e.custom ? ` (พิมพ์เอง${e.qty > 1 ? ` ชิ้นละ ${priceText(e.cp)}` : ''})` : ''}`);
   L.push(`ยอดเงินคงเหลือ: **${state.money.text}**`);
-  L.push('_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_');
   return L.join('\n');
 }
 
