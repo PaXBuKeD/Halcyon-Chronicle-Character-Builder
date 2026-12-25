@@ -340,7 +340,8 @@ function species(d) {
     if (sizes.length > 1) html += `<label>Size ${sel('species.size', sizes.map((s) => [s, { S: 'Small', M: 'Medium' }[s] || s]), st.species.size)}</label>`;
     // skills
     const skc = (race.skillProficiencies || []).find((s) => s.choose || s.any);
-    if (skc) html += skillPicker('species.choices.skills', skc.choose?.count || skc.any || 1, skc.choose?.from?.map(R.skillName), 'Skill จาก Species');
+    const orTool = race.skillOrTool && d.toolChoices.find((c) => c.id === 'species|stl');
+    if (skc) html += skillPicker('species.choices.skills', Math.max(0, (skc.choose?.count || skc.any || 1) - (orTool?.picked.length || 0)), skc.choose?.from?.map(R.skillName), `Skill จาก Species${orTool ? ' (เลือก Tool แทนได้ รวม 1 อย่าง)' : ''}`);
     // feat (Human Versatile, Custom Lineage)
     const featGrant = (race.feats || [])[0];
     if (featGrant || sp.race === 'Custom Lineage') {

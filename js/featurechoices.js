@@ -43,6 +43,9 @@ export const FEATURE_CHOICES = [
   { id: 'kensei6', cls: 'Monk', sub: 'Kensei', level: 6, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
   { id: 'kensei11', cls: 'Monk', sub: 'Kensei', level: 11, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
   { id: 'kensei17', cls: 'Monk', sub: 'Kensei', level: 17, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
+  // Resistance until the next rest: the sheet reads the type from the line
+  { id: 'fiendishRes', cls: 'Warlock', sub: 'Fiend', level: 10, feature: 'Fiendish Resilience', options: ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'], note: 'เปลี่ยนได้ทุกครั้งที่จบ Short หรือ Long Rest' },
+  { id: 'weaveElements', cls: 'Ranger', sub: 'Primordial Archer', level: 7, feature: 'Weave the Elements', options: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'], note: 'เปลี่ยนได้ทุกครั้งที่จบ Long Rest' },
   // a saving throw proficiency the character already has: another one instead. Written into the feature's own line ("Iron Mind (Charisma)"), the sheet ticks the save from the bracket
   { id: 'courtierSave', cls: 'Fighter', sub: 'Samurai', level: 7, feature: 'Elegant Courtier', options: ['Intelligence', 'Charisma'], dupSave: 'wis', inline: true, note: 'มี Wisdom saving throw อยู่แล้ว เลือกอย่างอื่นแทน' },
   { id: 'ironMindSave', cls: 'Ranger', sub: 'Gloom Stalker', level: 7, feature: 'Iron Mind', options: ['Intelligence', 'Charisma'], dupSave: 'wis', inline: true, note: 'มี Wisdom saving throw อยู่แล้ว เลือกอย่างอื่นแทน' },

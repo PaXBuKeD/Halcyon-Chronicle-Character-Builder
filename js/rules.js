@@ -918,7 +918,7 @@ function validate(db, st, out) {
   if (sp?.chooseVersion && !st.species.version && !sp.options.length) I.push(`Species ${sp.display}: ยังไม่ได้เลือกสาย`);
   if (out.race) {
     const skc = (out.race.skillProficiencies || []).find((x) => x.choose || x.any);
-    if (skc && (st.species.choices?.skills || []).length < (skc.choose?.count || skc.any || 1)) I.push('Species: ยังเลือก Skill ไม่ครบ');
+    if (skc && !out.race.skillOrTool && (st.species.choices?.skills || []).length < (skc.choose?.count || skc.any || 1)) I.push('Species: ยังเลือก Skill ไม่ครบ');
     if (((out.race.feats || []).length || sp?.race === 'Custom Lineage') && !st.species.choices?.feat) I.push('Species: ยังไม่ได้เลือก Feat');
     if ((out.race.size || []).length > 1 && !st.species.size) I.push('Species: ยังไม่ได้เลือก Size');
   }
@@ -1243,6 +1243,10 @@ function deriveProficiencies(db, st, out) {
     addLangs('bg', label, langBlocks(db, out.bg.languageProficiencies), { owner: 'bg' });
   }
   if (out.race) addTools('species', `Species ${out.race._camp?.display || out.race.name}`, out.race.toolProficiencies, { owner: 'species' });
+  if (out.race?.skillOrTool) {
+    const ty = out.race.skillOrTool.type, used = (st.species.choices?.skills || []).length;
+    TC.push({ id: 'species|stl', label: `Species ${out.race._camp?.display || out.race.name}`, what: `${ty ? TOOL_TYPES[ty] : 'Tool ใดก็ได้'} (แทน Skill)`, count: Math.max(0, 1 - used), options: toolsOfType(db, ty), shared: { total: 1, other: used, what: ' Skill หรือ Tool ' }, owner: 'species' });
+  }
   // classes: the first class uses startingProficiencies, later ones multiclassing.proficienciesGained
   out.classOrder.forEach((c, i) => {
     const cls = getClass(db, c);

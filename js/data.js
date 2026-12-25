@@ -258,6 +258,8 @@ function buildDb(raw, spellLookup, campaign) {
   db.bgByKey = byKey(db.backgrounds, (x) => key(x.name, x.source));
   db.races = (raw.race || []).map((r) => resolveCopy(r, raw.race, (x) => key(x.name, x.source)));
   db.raceByKey = byKey(db.races, (x) => key(x.name, x.source));
+  // "one skill or one tool" species traits that are text only: Khoravar (any), Relicborn (Performance or a Musical Instrument)
+  for (const [n, src, skills, tools] of [['Khoravar', 'EFA', [{ any: 1 }], ''], ['Relicborn', 'CrookedMoon24', [{ choose: { from: ['performance'], count: 1 } }], 'INS']]) { const r = db.raceByKey.get(key(n, src)); if (r && !r.skillProficiencies) Object.assign(r, { skillProficiencies: skills, skillOrTool: { type: tools } }); }
   db.subraces = raw.subrace || [];
   db.items = [...(raw.baseitem || []), ...(raw.item || [])].map((i) => (i._copy ? resolveCopy(i, raw.item, (x) => key(x.name, x.source)) : i));
   db.itemByKey = byKey(db.items, (x) => key(x.name, x.source));
