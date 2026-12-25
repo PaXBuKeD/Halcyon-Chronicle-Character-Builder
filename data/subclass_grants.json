@@ -6,6 +6,9 @@
     "Alchemist's Supplies",
     "Herbalism Kit"
    ]
+  },
+  "dup": {
+   "tools": true
   }
  },
  "Artificer|Armorer": {
@@ -17,7 +20,10 @@
   },
   "proficiencies": [
    "Heavy Armor"
-  ]
+  ],
+  "dup": {
+   "tools": true
+  }
  },
  "Artificer|Artillerist": {
   "tools": {
@@ -25,7 +31,18 @@
    "fixed": [
     "Woodcarver's Tools"
    ]
-  }
+  },
+  "dup": {
+   "tools": true
+  },
+  "proficiencies": [
+   "Blowgun",
+   "Hand Crossbow",
+   "Heavy Crossbow",
+   "Longbow",
+   "Musket",
+   "Pistol"
+  ]
  },
  "Artificer|Battle Smith": {
   "tools": {
@@ -36,10 +53,13 @@
   },
   "proficiencies": [
    "Martial Weapons"
-  ]
+  ],
+  "dup": {
+   "tools": true
+  }
  },
  "Artificer|Cartographer": {
-  "notes": "ถ้าถนัด Tool ข้างต้นอยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "notes": "ถ้าถนัด Tool ข้างต้นอยู่แล้ว ได้ Artisan's Tools อื่นแทน (เลือกในเว็บ)",
   "tools": {
    "choose": 0,
    "fixed": [
@@ -47,10 +67,13 @@
     "Cartographer's Tools"
    ],
    "from": []
+  },
+  "dup": {
+   "tools": true
   }
  },
  "Artificer|Forge Adept": {
-  "notes": "ถ้าถนัด Smith's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "notes": "ถ้าถนัด Smith's Tools อยู่แล้ว ได้ Artisan's Tools อื่นแทน (เลือกในเว็บ)",
   "proficiencies": [
    "Martial weapons"
   ],
@@ -60,6 +83,9 @@
     "Smith's Tools"
    ],
    "from": []
+  },
+  "dup": {
+   "tools": true
   }
  },
  "Artificer|Maverick": {
@@ -76,13 +102,16 @@
   }
  },
  "Artificer|Reanimator": {
-  "notes": "ถ้าถนัด Alchemist's Supplies อยู่แล้ว ได้ Artisan's Tools อื่นแทน (แจ้ง DM)",
+  "notes": "ถ้าถนัด Alchemist's Supplies อยู่แล้ว ได้ Artisan's Tools อื่นแทน (เลือกในเว็บ)",
   "tools": {
    "choose": 0,
    "fixed": [
     "Alchemist's Supplies"
    ],
    "from": []
+  },
+  "dup": {
+   "tools": true
   }
  },
  "Barbarian|Demonshard": {
@@ -142,7 +171,27 @@
   "notes": "Frosted Flesh: ไม่ใส่เกราะได้ AC +1 (เว็บและ Sheet คิดให้) · Resistance ต่อ Cold"
  },
  "Bard|Adventurers": {
-  "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (เลือกในเว็บ)"
+  "notes": "Talented Adventurer: เลือก 1 Adventurer's Talent ตอน L3 (เลือกในเว็บ)",
+  "later": {
+   "6": {
+    "tools": {
+     "choose": 1,
+     "fixed": [],
+     "from": [
+      "artisan"
+     ]
+    },
+    "skills": {
+     "choose": 1,
+     "fixed": [],
+     "from": "any"
+    },
+    "languages": {
+     "choose": 1,
+     "fixed": []
+    }
+   }
+  }
  },
  "Bard|Dirge Singer": {
   "dup": {
@@ -302,6 +351,9 @@
    "from": [
     "artisan"
    ]
+  },
+  "saves": {
+   "6": "int"
   }
  },
  "Cleric|Nature": {
@@ -493,16 +545,20 @@
     "Persuasion"
    ],
    "orLanguage": true
+  },
+  "saves": {
+   "7": "wis"
   }
  },
  "Monk|Ascendant Dragon": {
   "languages": {
-   "choose": 0,
-   "fixed": [
+   "choose": 1,
+   "fixed": [],
+   "def": [
     "Draconic"
    ]
   },
-  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (ถ้าอยากเปลี่ยน แจ้ง DM)"
+  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (เปลี่ยนได้ในเว็บ)"
  },
  "Monk|Kensei": {
   "notes": "Kensei Weapons: เลือกอาวุธ 2 ชนิด (ระยะประชิด 1 ระยะไกล 1 ไม่มี Heavy/Special, Longbow ได้) ได้ความถนัดและนับเป็น Monk Weapon (เลือกในเว็บ)",
@@ -541,7 +597,7 @@
   "notes": "ร่ายเวทจากลิสต์ Sorcerer ด้วย Wisdom (ช่อง Spellcasting Ability ในชีทต้องเป็น WIS)"
  },
  "Monk|Mystic Brews": {
-  "notes": "ถ้าถนัด Performance อยู่แล้ว ได้สกิลอื่นจากลิสต์ Monk แทน (แจ้ง DM)",
+  "notes": "ถ้าถนัด Performance อยู่แล้ว ได้สกิลอื่นจากลิสต์ Monk แทน (เลือกในเว็บ)",
   "skills": {
    "choose": 0,
    "fixed": [
@@ -555,6 +611,9 @@
     "Brewer's Supplies"
    ],
    "from": []
+  },
+  "dup": {
+   "skills": "class"
   }
  },
  "Monk|Pestilent Haze": {
@@ -573,7 +632,7 @@
   }
  },
  "Paladin|Noble Genies": {
-  "notes": "ไม่ใส่เกราะ AC = 10 + DEX + CHA (ถือโล่ได้) ต้องแก้ AC ในชีทเอง",
+  "notes": "ไม่ใส่เกราะ AC = 10 + DEX + CHA และถือโล่ได้ (Sheet คิดให้)",
   "skills": {
    "choose": 1,
    "fixed": [],
@@ -587,12 +646,13 @@
  },
  "Ranger|Drakewarden": {
   "languages": {
-   "choose": 0,
-   "fixed": [
+   "choose": 1,
+   "fixed": [],
+   "def": [
     "Draconic"
    ]
   },
-  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (ถ้าอยากเปลี่ยน แจ้ง DM)"
+  "notes": "ได้ภาษา Draconic หรือภาษาอื่น 1 ภาษา (เปลี่ยนได้ในเว็บ)"
  },
  "Ranger|Fey Wanderer": {
   "skills": {
@@ -661,7 +721,11 @@
     "Disguise Kit",
     "Poisoner's Kit"
    ]
-  }
+  },
+  "items": [
+   "Disguise Kit",
+   "Poisoner's Kit"
+  ]
  },
  "Rogue|Blade of Radiance": {
   "proficiencies": [
@@ -849,12 +913,13 @@
  },
  "Wizard|Occultist": {
   "languages": {
-   "choose": 0,
-   "fixed": [
+   "choose": 1,
+   "fixed": [],
+   "def": [
     "Deep Speech"
    ]
   },
-  "notes": "Forbidden Knowledge: เรียน Deep Speech หรือภาษาอื่นใดก็ได้ · เลือก Spell Level 1 จากลิสต์ Warlock 1 บท เตรียมไว้ตลอด เปลี่ยนได้ทุก Long Rest (จดในชีทเอง)"
+  "notes": "Forbidden Knowledge: ได้ภาษา Deep Speech หรือภาษาอื่น 1 ภาษา · Spell ของ Warlock ที่เลือกไว้เปลี่ยนได้ทุก Long Rest"
  },
  "Wizard|Osteomancer": {
   "notes": "Anatomical Expert: Medicine และ Survival บวก INT mod (ขั้นต่ำ +1) และได้ Expertise เมื่อเกี่ยวกับสิ่งมีชีวิตที่มีโครงกระดูก",
@@ -898,5 +963,15 @@
  },
  "Wizard|Sangromancer": {
   "notes": "Sangromancy Savant: Spell ฟรีลงตำราต้องเป็นสาย Sangromancy จาก Grim Hollow (เพิ่มในช่อง Spell จากเล่มอื่น)"
+ },
+ "Ranger|Vermin Lord": {
+  "saves": {
+   "7": "con"
+  }
+ },
+ "Ranger|Gloom Stalker": {
+  "saves": {
+   "7": "wis"
+  }
  }
 }

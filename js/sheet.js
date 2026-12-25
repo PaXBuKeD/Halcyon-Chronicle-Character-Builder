@@ -402,6 +402,7 @@ export function inventoryRows(db, items) {
     byName.set(k, r); rows.push(r);
   };
   for (const it of items) {
+    if (it.custom) { rows.push({ name: it.name, qty: it.qty, cost: it.cp >= 100 ? it.cp / 100 : costText(it.cp), weight: it.w || undefined }); continue; } // typed by the player: its own price, its own row
     const data = itemData(db, it);
     if (data?.packContents?.length) {
       for (const c of data.packContents) {

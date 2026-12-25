@@ -72,7 +72,8 @@ export function featureGroups(db, st, d) {
       const own = sc ? [sc.name, sc.shortName, sc._camp?.sheet, sc._camp?.name].filter(Boolean).map(norm) : [];
       // features a feature lists inside itself (the subclass's first feature holds Wizardly Quill, Awakened Spellbook...)
       if (sc) for (const f of subclassFeaturesAt(db, sc, row.classLevel)) if (f.data) {
-        if (!SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, f.data.name);
+        const inl = choicesAt(row, sc).find((x) => x.inline && x.feature === f.data.name && row.lv.fc?.[x.id]?.[0]);
+        if (!SKIP_FEATURE.test(f.data.name) && !own.includes(norm(f.data.name))) push(g, inl ? lineOf(inl, row.lv.fc[inl.id][0]) : f.data.name);
         refNames(f.data, chosen, own.includes(norm(f.data.name))).filter((n) => !SKIP_FEATURE.test(n) && !own.includes(norm(n)) && !(env && n !== env && ['Desert', 'Sea', 'Tundra'].includes(n))).forEach((n) => push(g, withPick(n, row, st)));
       }
       // one-off choices of the feature (Land: Arid, Hunter's Prey: Colossus Slayer)

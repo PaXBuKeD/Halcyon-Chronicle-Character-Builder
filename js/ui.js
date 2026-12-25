@@ -7,7 +7,7 @@ import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
-import { catalog, catalogEntry, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
+import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
 import { threadPost, baselineOf, THREAD_RE } from './tally.js';
 import { headerEmbed } from './header.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
@@ -857,12 +857,14 @@ function shopPanel(d) {
     <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจาก${from} (${priceText(S.base.cp)})</span></p>
     <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
     ${S.short ? '<p class="warn">เงินไม่พอ: เอาของออกจากรายการ หรือขายของก่อน</p>' : ''}
-    ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}</section>`;
+    ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}
+    <h3>พิมพ์ของเอง</h3><p class="muted">สำหรับของที่ร้านไม่มีในรายการ เช่น Diamond 300 GP สำหรับร่าย Spell ใช้ราคาตามหนังสือหรือราคาที่ DM บอก</p>
+    <div class="row"><label>ชื่อของ <input type="text" id="ownName" maxlength="60" placeholder="เช่น Diamond"></label><label>ราคาต่อชิ้น <input type="number" id="ownPrice" min="0" step="any"></label><label>หน่วย <select id="ownUnit"><option value="100">GP</option><option value="10">SP</option><option value="1">CP</option></select></label><label>จำนวน <input type="number" id="ownQty" min="1" value="1"></label><label>น้ำหนัก (lb.) <input type="number" id="ownW" min="0" step="any"></label>${btn('เพิ่ม', 'shopOwn')}</div><p class="warn" id="ownErr" role="alert"></p></section>`;
   // what was bought / sold this time
   h += `<section><h3>รายการซื้อขายรอบนี้</h3>${log.length ? `<table class="tbl"><tr><th></th><th>ของ</th><th>จำนวน</th><th>ราคา</th><th></th></tr>${log.map((x, i) => `<tr><td>${x.act === 'buy' ? 'ซื้อ' : 'ขาย'}</td><td>${esc(x.name)}${x.sub ? ` <span class="muted">${esc(x.sub)}</span>` : ''}</td>
       <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
   // selling
-  const owned = S.items.filter((x) => !x.magic).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
+  const owned = S.items.filter((x) => !x.magic && !x.custom).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
   h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
     <p class="muted">ของที่ไม่มีราคาในหนังสือ ของที่ Pack แตกเป็นชิ้น และ Magic Item ไม่อยู่ในรายการนี้</p></section>`;
   // summary for the thread
@@ -1232,6 +1234,13 @@ function onClick(ev) {
         }
       }),
     });
+    return;
+  }
+  if (a === 'shopOwn') {
+    const say = (t) => { $('#ownErr').textContent = t; }, cp = Math.round(+$('#ownPrice').value * +$('#ownUnit').value), q = Math.floor(+$('#ownQty').value), g = customGood($('#ownName').value, cp, $('#ownW').value);
+    if (!$('#ownName').value.trim()) return say('ใส่ชื่อของก่อน'); if (!(cp >= 1)) return say('ใส่ราคาต่อชิ้นก่อน'); if (!g || !(q >= 1 && q <= 999)) return say('ตรวจชื่อ ราคา จำนวน และน้ำหนักอีกครั้ง');
+    const book = listedPrice(db, g.name); if (cp < book) return say(`${g.name} มีราคาในหนังสืออยู่แล้ว ${priceText(book)} เลือกจากรายการของร้าน หรือใส่ราคาตั้งแต่ราคานี้ขึ้นไป`);
+    update((s) => { s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || []; const same = s.shop.log.find((l) => l.act === 'buy' && l.id === g.id); if (same) same.qty += q; else s.shop.log.push({ act: 'buy', ...g, qty: q, sub: 'พิมพ์เอง' }); });
     return;
   }
   if (a === 'shopQty') update((s) => { const x = s.shop.log[+b.dataset.i]; x.qty = Math.max(1, x.qty + +b.dataset.d); });

@@ -87,16 +87,31 @@ export function baseInventory(db, st, equip) {
   }
   return { items: equip.items.map((x) => ({ ...x })), cp: equip.cp, fromSheet: false };
 }
+// something the shop does not list (R04 covers the ordinary goods): the player types its name and price, e.g. "Diamond" 300 GP for a spell's Material component
+const nameKey = (n) => norm(n) || String(n).toLowerCase().trim(); // norm() keeps a-z and 0-9 only
+export function customGood(name, cp, w = 0) {
+  const n = String(name ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[*_~`|\\<>[\]#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/^[\s=+@'\-−]+/, '');
+  const lb = Math.round((Number(w) || 0) * 100) / 100;
+  if (!/[\p{L}\p{N}]/u.test(n) || !Number.isInteger(cp) || cp < 1 || cp > 1e8 || lb < 0 || lb > 9999) return null;
+  return { id: `custom|${n}|${cp}|${lb}`, name: n, cp, w: lb, custom: true };
+}
+// the book price of that name, when the shop sells it (typing a lower one is not allowed)
+export function listedPrice(db, name) {
+  const k = norm(name); if (!k) return 0;
+  const it = best(db, name), book = it && (!it.rarity || it.rarity === 'none') && !String(it.type || '').startsWith('$') ? it.value || 0 : 0;
+  return Math.max(book, ...catalog(db).filter((x) => !x.service && norm(x.name) === k).map((x) => x.cp));
+}
 export function shopState(db, st, equip) {
   const base = baseInventory(db, st, equip);
   const items = base.items.map((x) => ({ ...x }));
   let cp = base.cp;
-  const find = (n) => items.find((x) => norm(x.name) === norm(n));
+  const find = (n) => items.find((x) => !x.custom && nameKey(x.name) === nameKey(n));
   for (const g of equip?.granted || []) if (!find(g.name)) items.push({ name: g.name, qty: 1, granted: true, from: g.from });
   for (const e of st.shop?.log || []) {
     if (e.act === 'buy') {
       cp -= e.cp * e.qty;
       if (e.service) continue;
+      if (e.custom) { items.push({ name: e.name, qty: e.qty, custom: true, cp: e.cp, w: e.w, bought: true }); continue; }
       const have = find(e.name);
       if (have) have.qty += e.qty; else items.push({ name: e.name, qty: e.qty, src: e.src, bought: true });
     } else if (e.act === 'sell') {
@@ -139,7 +154,7 @@ export function shopSummary(st, state) {
   const buy = log.some((e) => e.act === 'buy' && !e.service), sell = log.some((e) => e.act === 'sell'), svc = log.some((e) => e.service);
   const did = [buy && sell ? 'ซื้อขายของ' : buy ? 'ซื้อของ' : sell ? 'ขายของ' : '', svc ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join(' และ');
   const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did} ตามรายการนี้`];
-  for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}`);
+  for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}${e.custom ? ` (พิมพ์เอง${e.qty > 1 ? ` ชิ้นละ ${priceText(e.cp)}` : ''})` : ''}`);
   L.push(`ยอดเงินคงเหลือ: **${state.money.text}**`);
   L.push('_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_');
   return L.join('\n');

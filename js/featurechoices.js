@@ -43,6 +43,10 @@ export const FEATURE_CHOICES = [
   { id: 'kensei6', cls: 'Monk', sub: 'Kensei', level: 6, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
   { id: 'kensei11', cls: 'Monk', sub: 'Kensei', level: 11, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
   { id: 'kensei17', cls: 'Monk', sub: 'Kensei', level: 17, feature: 'Kensei Weapons', line: 'Kensei Weapon', weapons: true },
+  // a saving throw proficiency the character already has: another one instead. Written into the feature's own line ("Iron Mind (Charisma)"), the sheet ticks the save from the bracket
+  { id: 'courtierSave', cls: 'Fighter', sub: 'Samurai', level: 7, feature: 'Elegant Courtier', options: ['Intelligence', 'Charisma'], dupSave: 'wis', inline: true, note: 'มี Wisdom saving throw อยู่แล้ว เลือกอย่างอื่นแทน' },
+  { id: 'ironMindSave', cls: 'Ranger', sub: 'Gloom Stalker', level: 7, feature: 'Iron Mind', options: ['Intelligence', 'Charisma'], dupSave: 'wis', inline: true, note: 'มี Wisdom saving throw อยู่แล้ว เลือกอย่างอื่นแทน' },
+  { id: 'unfetteredSave', cls: 'Cleric', sub: 'Knowledge', level: 6, feature: 'Unfettered Mind', options: ['Strength', 'Dexterity', 'Constitution', 'Wisdom', 'Charisma'], dupSave: 'int', inline: true, note: 'มี Intelligence saving throw อยู่แล้ว เลือกอย่างอื่นแทน' },
   // spells already in the spellbook (options come from the book)
   { id: 'spellMastery', cls: 'Wizard', level: 18, feature: 'Spell Mastery', count: 2, book: [1, 2], labels: ['Level 1', 'Level 2'] },
   { id: 'signatureSpells', cls: 'Wizard', level: 20, feature: 'Signature Spells', count: 2, book: [3, 3], labels: ['Level 3', 'Level 3'] },
@@ -63,7 +67,7 @@ export function landSpells(db, sc, land, druidLevel) {
 
 const subOk = (def, sc) => !def.sub || [sc?._camp?.shortName, sc?._camp?.sheet, sc?.shortName, sc?.name].some((n) => n && n.toLowerCase().includes(def.sub.toLowerCase()));
 export function choicesAt(row, sc) {
-  return FEATURE_CHOICES.filter((c) => c.cls === row.clsName && c.level === row.classLevel && subOk(c, sc));
+  return FEATURE_CHOICES.filter((c) => c.cls === row.clsName && c.level === row.classLevel && subOk(c, sc) && (!c.dupSave || row.saveDup));
 }
 // options per pick: [[...], [...]] (one list per pick)
 export function choiceOptions(def, d, db) {
@@ -73,7 +77,7 @@ export function choiceOptions(def, d, db) {
   const book = [...(sc?.chosen?.book || []), ...(d.grants || []).filter((g) => g.owner === def.cls && g.toBook).flatMap((g) => g.picked || [])];
   return def.book.map((lvl) => book.filter((n) => db.spellByName?.get(norm(n))?.level === lvl));
 }
-export const lineOf = (def, v) => (def.replaces && !def.line ? v : `${def.line || def.feature}: ${v}`);
+export const lineOf = (def, v) => (def.inline ? `${def.feature} (${v})` : def.replaces && !def.line ? v : `${def.line || def.feature}: ${v}`);
 // the PHB'24 feature a picked optional replacement takes the place of (Totems -> Primal Knowledge)
 export function replacedFeatures(st) {
   const out = new Set();
