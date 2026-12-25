@@ -22,26 +22,14 @@ export const LEVEL5_ITEMS = [
 export const PLUS1_WEAPONS = ['Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear',
   'Light Crossbow', 'Dart', 'Shortbow', 'Sling', 'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd', 'Lance', 'Longsword',
   'Maul', 'Morningstar', 'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'War Pick', 'Warhammer', 'Whip', 'Blowgun', 'Hand Crossbow',
-  'Heavy Crossbow', 'Longbow', 'Pistol', 'Musket'];
-// Guns sold in Novia (rule R04) that have no "+1" row in Attack Info: the plain row goes on the sheet, with a note to add the +1 by hand
-export const PLUS1_BY_HAND = ['Revolver', 'Hunting Rifle', 'Shotgun'];
-export const PLUS1_CHOICES = [...PLUS1_WEAPONS, ...PLUS1_BY_HAND];
+  'Heavy Crossbow', 'Longbow', 'Pistol', 'Musket', 'Revolver', 'Hunting Rifle', 'Shotgun'];
 
 export const START5 = { gp: 500, dt: 40 };
-
-// What the +1 does, for the note on the sheet
-export const PLUS1_NOTE = '+1 bonus to attack and damage rolls made with this magic weapon.';
-export const BY_HAND_NOTE = 'Sheet ไม่มีแถว +1 ของปืนกระบอกนี้ ตัวเลขในแถวนี้เป็นของปืนธรรมดา ต้องบวก +1 ให้ Attack และ Damage เอง';
-export const weaponNote = (mi) => PLUS1_NOTE + (mi.byHand ? `\n\n${BY_HAND_NOTE}` : '');
 
 export function magicItemOf(st) {
   const m = st.magicItem || {};
   const it = LEVEL5_ITEMS.find((x) => x.name === m.name);
   if (!it) return null;
-  if (it.weapon) {
-    if (!m.weapon) return { ...it, display: 'Weapon, +1' };
-    const byHand = PLUS1_BY_HAND.includes(m.weapon);
-    return { ...it, display: `${m.weapon}, +1`, attack: byHand ? m.weapon : `${m.weapon} +1`, data: null, byHand };
-  }
+  if (it.weapon) return m.weapon ? { ...it, display: `${m.weapon}, +1`, attack: `${m.weapon} +1`, data: null } : { ...it, display: 'Weapon, +1' };
   return { ...it, display: it.name };
 }

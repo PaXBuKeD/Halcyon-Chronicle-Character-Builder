@@ -4,7 +4,7 @@ import { norm, key, spellFilter } from './data.js';
 import { renderEntries, renderTags, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
-import { LEVEL5_ITEMS, PLUS1_CHOICES, BY_HAND_NOTE, START5, magicItemOf } from './magicitems.js';
+import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
 import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
@@ -677,7 +677,7 @@ function equipment(d) {
   const magicUI = `<h3>Level 5: Magic Item และของที่ได้เพิ่ม</h3>
     <label class="radio block"><input type="checkbox" data-path="start5" ${st.start5 ? 'checked' : ''}> สร้างตัวละครเริ่มที่ Level 5 (ได้ ${START5.gp} GP และ ${START5.dt} DT เพิ่ม)</label>
     ${lv5 ? `<label>Magic Item 1 ชิ้น (ตามกฎ R01) ${sel('magicItem.name', LEVEL5_ITEMS.map((x) => [x.name, `${x.name} · เหมาะกับ ${x.suits}`]), mi.name)}</label>
-      ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_CHOICES, mi.weapon)}</label>${magicItemOf(st)?.byHand ? `<p class="warn">${BY_HAND_NOTE}</p>` : ''}` : ''}
+      ${cur?.weapon ? `<label>อาวุธที่เป็น +1 ${sel('magicItem.weapon', PLUS1_WEAPONS, mi.weapon)}</label>` : ''}
       ${cur?.r08 ? '<p class="muted">ในแคมเปญนี้ Wraps of Unarmed Power ใช้กับ natural weapon ได้ (R08)</p>' : ''}
       <p class="muted">ตัวละครที่เริ่ม Level 1 ก็ได้เลือก Magic Item 1 ชิ้นเมื่อขึ้นถึง Level 5 ส่วน 500 GP และ 40 DT ได้เฉพาะตัวที่สร้างเริ่มที่ Level 5</p>`
     : '<p class="muted">เลือก Magic Item ได้เมื่อตัวละครถึง Level 5</p>'}`;
