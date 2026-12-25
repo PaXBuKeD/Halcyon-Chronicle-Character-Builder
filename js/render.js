@@ -1,6 +1,10 @@
 // Turns 5eTools "entries" into simple HTML for reading inside the builder.
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// where a tag keeps its display text: the third part for most, elsewhere for these ({@classFeature Rage|Barbarian|XPHB|1|XPHB|rage}); -1 = always the first part
+const SHOW = { classFeature: 5, subclassFeature: 7, deity: 3, card: 3, quickref: 4, subclass: 4, adventure: -1, book: -1, link: -1, color: -1, style: -1, '5etools': -1 };
+const label = (tag, p) => p[SHOW[tag] ?? 2] || p[0];
+
 export function renderTags(str) {
   let s = esc(statTags(String(str ?? '')));
   // {@tag text|source|display}
@@ -10,12 +14,13 @@ export function renderTags(str) {
       switch (tag) {
         case 'b': case 'bold': return `<b>${parts[0]}</b>`;
         case 'i': case 'italic': return `<i>${parts[0]}</i>`;
-        case 'dice': case 'damage': case 'd20': case 'hit': case 'chance': case 'scaledice': case 'scaledamage':
+        case 'dice': case 'damage': case 'd20': case 'hit': case 'scaledice': case 'scaledamage':
           return `<span class="dice">${parts[tag.startsWith('scale') ? 2 : 1] || parts[0]}</span>`;
         case 'dc': return `DC ${parts[0]}`;
+        case 'chance': return parts[1] || `${parts[0]} percent`;
         case 'filter': return parts[0];
         case 'note': return `<i>${parts[0]}</i>`;
-        default: return `<span class="ref">${parts[2] || parts[0]}</span>`;
+        default: return `<span class="ref">${label(tag, parts)}</span>`;
       }
     });
   }
@@ -81,10 +86,11 @@ export function tagsToText(str, base = 'https://5e.tools/') {
     s = s.replace(/\{@(\w+)\s([^{}]*?)\}/g, (_, tag, body) => {
       const p = body.split('|');
       if (['b', 'bold', 'i', 'italic', 'note', 'filter'].includes(tag)) return p[0];
-      if (['dice', 'damage', 'd20', 'hit', 'chance'].includes(tag)) return p[1] || p[0];
+      if (['dice', 'damage', 'd20', 'hit'].includes(tag)) return p[1] || p[0];
+      if (tag === 'chance') return p[1] || `${p[0]} percent`;
       if (tag.startsWith('scale')) return p[2] || p[0];
       if (tag === 'dc') return `DC ${p[0]}`;
-      return p[2] || p[0]; // name only, no links
+      return label(tag, p); // name only, no links
     });
   }
   return s;
