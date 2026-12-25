@@ -33,12 +33,6 @@ export const CONFIG = {
   // Link used when a player clicks a name to read the full text
   readMoreBase: 'https://5e.tools/',
   // Campaign pages
-  // false: the web does not create or update Google Sheets (summary + .json file only), while the sheet is rebuilt
-  sheetWrite: false,
-  // '2.1': character creation goes onto a copy of the campaign GSheet 2.1 (player copies it, imports the .json by its menu)
-  sheetMode: '2.1',
-  // false: the web only builds new characters (no level-up / shop-after-play mode); players edit their Sheet during play
-  levelup: false,
   // Tally (Worker of halcyon-desk): Discord login + writes the character into the player's sheet. '' = off, .json file only
   tallyApi: 'https://halcyon-desk.momlalalove.workers.dev',
   links: {
@@ -48,18 +42,12 @@ export const CONFIG = {
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
     r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',
     r04: 'https://app.notion.com/p/429924cae7f881eca351c33bd3dc83ef',
-    sheetCopy: 'https://docs.google.com/spreadsheets/d/1TT7zebiX7HauUKjtTwkrm0JIsYLD4C5-LOIxIWxMvKg/copy',
   },
-  // ลิงก์ Web App ของ Apps Script (Deploy > Web app) ใส่หลัง Deploy แล้ว ปุ่ม "สร้าง Sheet" จะใช้งานได้
-  webAppUrl: 'https://script.google.com/macros/s/AKfycbz7YeAztfm6prTrewOHy0kOrEN0nXsIH7GIm_ASW64qW-umbd3Hj2Sbt3zpp3FsIMBStA/exec',
   // Notion lore (Background, Species): the second Apps Script deployment, Execute as "Me", access "Anyone" (README)
   loreUrl: 'https://script.google.com/macros/s/AKfycbwgKCoTOLM0uMPMOIidulWjjvSHa-_7IJWeIusrGWns6n8mUkUIlgmcH9EcYb2uBMoL0w/exec',
   cacheDays: 7,
-  maxLevel: 20,
-  // ตัวใหม่สร้างได้ถึง Level นี้ (R01: เริ่มที่ Level 1 หรือ 5) Level ต่อจากนั้นใช้โหมดอัปเลเวล
+  // ตัวใหม่สร้างได้ถึง Level นี้ (R01: เริ่มที่ Level 1 หรือ 5) Level ต่อจากนั้นใช้ Halcyon Desk
   createMaxLevel: 5,
-  // ปุ่มโพสต์สรุปซื้อขายลง thread ของตัวละคร: เปิดเมื่อ DM ใส่ Discord Webhook ในสคริปต์แล้ว (ดู README)
-  discordPost: true,
 };
 
 // ?data=local loads from ./mirror/ (for testing without internet)

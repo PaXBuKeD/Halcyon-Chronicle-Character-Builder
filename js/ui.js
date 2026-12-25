@@ -8,32 +8,27 @@ import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.j
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
 import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
-import { threadPost, baselineOf, THREAD_RE } from './tally.js';
-import { headerEmbed } from './header.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
-import { readPlayerCells } from './sheetread.js';
-import { buildV4Payload } from './sheetv4.js';
 import { build21Payload } from './sheet21.js';
 import * as T from './tallysheet.js';
-import { summaryText, classString, sheetFeatName, overflowText, sheetIdOf, decodeImport } from './sheet.js';
+import * as Drafts from './drafts.js';
+import { summaryText, classString, sheetFeatName, overflowText, decodeImport } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 // ?rebuild=<id>: the new version of a character that already has a sheet. Opened from Halcyon Desk, which left the starting state under its own key
 // (the character being created here is not touched) and takes the result back on its Rebuild page.
 const RB = (() => { try { return (/^[\w-]{15,80}$/.exec(new URLSearchParams(location.search).get('rebuild') || '') || [''])[0]; } catch { return ''; } })();
-const LS = RB ? `halcyon-rebuild-${RB}` : 'halcyon-builder-character';
+const LS = `halcyon-rebuild-${RB}`; // creating: see drafts.js
 const rbBack = () => { const u = st?.rebuild?.back || ''; return /^https:\/\/paxbuked\.github\.io\/halcyon-desk\//.test(u) ? u : `${CONFIG.links.desk}#/${/^\d+$/.test(RB) ? 'c' : 't'}/${RB}/rebuild`; };
 let db; let st; let tab = 'basics'; let atHome = false;
-// opened from a code pasted out of an old-menu sheet: the export page shows how to move to a new sheet (kept for this tab only)
-let fromOldSheet = (() => { try { return sessionStorage.getItem('hcOldSheet') === '1'; } catch { return false; } })();
-function setOldSheet(v) { fromOldSheet = v; try { v ? sessionStorage.setItem('hcOldSheet', '1') : sessionStorage.removeItem('hcOldSheet'); } catch { /* storage off */ } }
 const $ = (s, el = document) => el.querySelector(s);
 
 export function start(database) {
   db = database;
-  try { st = JSON.parse(localStorage.getItem(LS)) || R.newCharacter(); } catch { st = R.newCharacter(); }
-  st = migrate(st);
+  if (RB) { try { st = JSON.parse(localStorage.getItem(LS)); } catch { st = null; } }
+  else { const o = Drafts.init(); st = o.st; atHome = !st && !o.blank; if (o.blank) { st = R.newCharacter(); st.mode = 'create'; } }
+  st = migrate(st || R.newCharacter());
   const back = T.takeLogin(); if (back && st.levels.length) tab = 'export'; // back from the Discord login
   if (!RB) importFromHash();
   if (RB && !st.rebuild) { atHome = true; $('#panel').innerHTML = `<section><h2>ไม่พบ Rebuild ที่ทำค้างไว้</h2><p>เริ่มจากแท็บ Rebuild ในหน้าตัวละครของ Halcyon Desk ในเบราว์เซอร์นี้</p><p><a class="btnlink" href="${esc(rbBack())}">ไป Halcyon Desk</a></p></section>`; return; }
@@ -50,25 +45,32 @@ function migrate(o) {
   for (const l of o.levels || []) {
     if (l.spells?.prepared?.length) { o.prepared[l.cls] = [...new Set([...(o.prepared[l.cls] || []), ...l.spells.prepared])]; delete l.spells.prepared; }
   }
+  // drafts of the level-up mode this site once had open as a build
+  if (o.mode === 'levelup') o.mode = 'create';
+  for (const k of ['lockedLevels', 'sheetCells', 'baseline', 'cardImg']) delete o[k];
   // drafts saved before 25 Dec 2026 may hold choices of a class level that is no longer there
-  if (o.mode !== 'levelup' && !o.lockedLevels && o.levels?.length) { try { R.pruneLevels(db, o); } catch { /* keep the draft as it is */ } }
+  if (o.levels?.length) { try { R.pruneLevels(db, o); } catch { /* keep the draft as it is */ } }
   return o;
 }
-function save() { localStorage.setItem(LS, JSON.stringify(st)); }
+let told = false;
+const isBlank = () => JSON.stringify(migrate({ ...st, mode: '' })) === JSON.stringify(migrate({ ...R.newCharacter(), mode: '' }));
+function save() {
+  let ok = true;
+  if (RB) { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { ok = false; } }
+  else if (Drafts.current() || !isBlank()) ok = Drafts.put(st); // an untouched new character is not worth a place in the list
+  if (!ok && !told) { told = true; alert('เบราว์เซอร์นี้เก็บตัวละครไม่ได้ (พื้นที่เต็มหรือปิดการเก็บข้อมูลไว้) ดาวน์โหลดไฟล์ตัวละคร (.json) เก็บไว้ก่อนปิดหน้านี้'); }
+}
+// Put another character on screen. The one that was open is already saved in the list.
+function show(id, o) {
+  if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
+  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; save(); render(); window.scrollTo(0, 0);
+}
 // Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
 function importFromHash() {
   let o = null;
   try { o = decodeImport(globalThis.location?.hash); } catch { alert('ลิงก์จาก Sheet ไม่สมบูรณ์ ลองกด "เปิดในเว็บ" ใน Sheet ใหม่'); }
   if (!o) return;
-  const name = o.state.name || 'ตัวละคร';
-  const busy = st.levels?.length && (st.name !== o.state.name || st.sheet?.id !== o.sheet?.id);
-  if (!busy || confirm(`เปิด ${name} จาก Sheet แทนตัวละครที่ทำค้างในเบราว์เซอร์นี้ (${st.name || 'ไม่มีชื่อ'})? ถ้ายังไม่ได้ดาวน์โหลดเก็บไว้ ตัวละครที่ค้างจะหาย`)) {
-    atHome = false; setOldSheet(false); st = migrate(o.state); st.sheet = o.sheet || null;
-    // level-up is off: the character opens as a build (e.g. to move an old sheet onto the 2.1 sheet)
-    if (CONFIG.levelup === false) { st.mode = 'create'; delete st.lockedLevels; save(); tab = 'basics'; } else {
-    st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.cardImg = '';
-    st.sheetCells = o.cells || null; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); save(); tab = 'levelup'; }
-  }
+  Drafts.open(''); st = migrate(o.state); st.mode = 'create'; atHome = false; tab = 'basics'; save();
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
 function update(fn) { fn(st); save(); render(); }
@@ -101,22 +103,20 @@ function render() {
   $('#side').innerHTML = sidebar(d);
   const m = modeOf();
   if (!m) { $('#tabs').innerHTML = ''; $('#side').innerHTML = ''; $('#nextbar').innerHTML = ''; $('#panel').innerHTML = landing(); return; }
-  const tabs = m === 'levelup'
-    ? [['levelup', 'อัปเลเวล'], ['prepare', 'เตรียม Spell'], ['shop', 'ร้านค้า'], ['export', 'อัปเดต Sheet']]
-    : [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
+  const tabs = [['basics', 'ข้อมูลและ Ability'], ['species', 'Species'], ['background', 'Background'], ['levels', 'Class และ Level'], ['prepare', 'เตรียม Spell'], ['equipment', 'อุปกรณ์'], ['shop', 'ร้านค้า'], ['details', 'ตัวตนและรูปลักษณ์'], ['export', 'ส่งออก']];
   // a rebuild keeps the gear, money and story already on the sheet
   if (RB) { for (const k of ['equipment', 'shop', 'details']) tabs.splice(tabs.findIndex(([x]) => x === k), 1); tabs[tabs.length - 1][1] = 'ตรวจและส่ง'; }
   if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
-  const todo = todoByTab(d, m);
+  const todo = todoByTab(d);
   const at = tabs.findIndex(([k]) => k === tab);
-  $('#tabs').innerHTML = `<div class="modebar">${RB ? `<a class="btnlink" href="${esc(rbBack())}">◀ Halcyon Desk</a>` : btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${RB ? `Rebuild: ${esc(st.rebuild.name)} (Level ${st.rebuild.level})` : m === 'levelup' ? 'อัปเลเวล / ซื้อขายของ' : 'สร้างตัวละครใหม่'}</span></div><div class="steps">`
+  $('#tabs').innerHTML = `<div class="modebar">${RB ? `<a class="btnlink" href="${esc(rbBack())}">◀ Halcyon Desk</a>` : btn('⌂ หน้าแรก', 'home', '', 'home')}<span class="modename">${RB ? `Rebuild: ${esc(st.rebuild.name)} (Level ${st.rebuild.level})` : 'สร้างตัวละครใหม่'}</span></div><div class="steps">`
     + tabs.map(([k, l], i) => { const n = todo[k]?.length || 0; return `<button class="step ${tab === k ? 'on' : ''} ${n ? 'todo' : i < at ? 'done' : ''}" data-action="tab" data-tab="${k}" ${tab === k ? 'aria-current="step"' : ''}><span class="num">${!n && i < at ? '✓' : i + 1}</span><span class="lbl">${l}</span>${n ? `<span class="cnt" title="ยังต้องทำ ${n} อย่าง">${n}</span>` : ''}</button>`; }).join('') + '</div>';
   // bottom bar: back / next and what is left on this page
   const prev = tabs[at - 1], next = tabs[at + 1], left = todo[tab] || [];
   $('#nextbar').innerHTML = `${prev ? `<button data-action="tab" data-tab="${prev[0]}">← ${prev[1]}</button>` : '<span></span>'}
     <span class="left ${left.length ? 'warn' : 'ok'}">${left.length ? `ขั้นนี้ยังเหลือ: ${esc(left[0])}${left.length > 1 ? ` (และอีก ${left.length - 1})` : ''}` : '✓ ขั้นนี้ครบแล้ว'}</span>
     ${next ? `<button class="primary" data-action="tab" data-tab="${next[0]}">ถัดไป: ${next[1]} →</button>` : '<span></span>'}`;
-  const P = { basics, species, background, levels, prepare, equipment, shop: shopPanel, details: detailsPanel, export: exportPanel, levelup: levelupPanel }[tab];
+  const P = { basics, species, background, levels, prepare, equipment, shop: shopPanel, details: detailsPanel, export: exportPanel }[tab];
   $('#panel').innerHTML = P(d);
   hydrateLore($('#panel'));
   try { document.querySelector('.step.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); } catch { /* not in a browser */ }
@@ -155,68 +155,49 @@ function loreCard(kind, camp, rulesHtml, rulesLabel = 'กฎจากหนั�
 const SLOT_TAB = { bg: 'background', species: 'species' };
 const OWNER_TAB = { bg: 'background', Background: 'background', species: 'species', Species: 'species' };
 // the step that holds the control for this to-do item (a feat from the Background is answered on the Background step)
-function issueTab(t, mode, d) {
-  const lv = mode === 'levelup' ? 'levelup' : 'levels';
+function issueTab(t, d) {
   if (/Magic Item/.test(t)) return 'equipment';
   if (/เตรียม/.test(t)) return 'prepare';
-  if (mode === 'levelup') return lv;
   if (/^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
   if (/^Species|^ภาษา|Size|เลือก Species/.test(t)) return 'species';
   if (/^Background|เลือก Background|\(Background\)/.test(t)) return 'background';
   const by = (label) => label && t.startsWith(label + ':');
   const feat = (d.feats || []).find((f) => SLOT_TAB[f.slot] && by(f.name)); if (feat && !/Spell ไม่ครบ/.test(t)) return SLOT_TAB[feat.slot];
   const open = [...(d.grants || []).filter((g) => !g.fixed), ...(d.toolChoices || []), ...(d.langChoices || [])].find((x) => by(x.label) && (x.picked || []).length < x.count);
-  return (open && (OWNER_TAB[open.owner] || SLOT_TAB[open.slot])) || lv;
+  return (open && (OWNER_TAB[open.owner] || SLOT_TAB[open.slot])) || 'levels';
 }
-function todoByTab(d, mode) {
+function todoByTab(d) {
   const out = {};
-  for (const t of d.issues) { const k = issueTab(t, mode, d); (out[k] = out[k] || []).push(t); }
+  for (const t of d.issues) { const k = issueTab(t, d); (out[k] = out[k] || []).push(t); }
   return out;
 }
-const TAB_NAMES = { basics: 'ข้อมูลและ Ability', species: 'Species', background: 'Background', levels: 'Class และ Level', levelup: 'อัปเลเวล', prepare: 'เตรียม Spell', equipment: 'อุปกรณ์' };
+const TAB_NAMES = { basics: 'ข้อมูลและ Ability', species: 'Species', background: 'Background', levels: 'Class และ Level', prepare: 'เตรียม Spell', equipment: 'อุปกรณ์' };
 
-// ---------- modes: create a new character / level up one that already has a sheet ----------
-// st.mode: 'create' | 'levelup'. Older saves with content count as 'create'. st.lockedLevels: levels already on the sheet.
-function modeOf() {
-  if (atHome) return '';
-  if (st.mode) return st.mode;
-  return st.levels?.length || st.name ? 'create' : '';
+// ---------- the front page: characters in progress, a new one, or Halcyon Desk for those already in play ----------
+function modeOf() { return !atHome && (st.mode || st.levels?.length || st.name) ? 'create' : ''; }
+const draftClass = (o) => Object.entries((o.levels || []).reduce((m, l) => (l.cls ? { ...m, [l.cls]: (m[l.cls] || 0) + 1 } : m), {})).map(([c, n]) => `${c} ${n}`).join(' / ') || 'ยังไม่มี Class';
+function draftList() {
+  const all = Drafts.list(); if (!all.length) return '';
+  const when = (t) => (t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  return `<h2>ตัวละครที่ทำค้างไว้ (${all.length})</h2><ul class="drafts">${all.map(({ id, at, st: o }) => `<li><div class="who"><b>${esc(o.name || 'ยังไม่มีชื่อ')}</b><span class="muted">${esc([o.species?.sheet, draftClass(o)].filter(Boolean).join(' · '))}</span><span class="muted">แก้ล่าสุด ${esc(when(at))}</span></div><div class="acts">${btn('ทำต่อ', 'openDraft', `data-id="${esc(id)}"`, 'primary')} ${btn('ลบ', 'delDraft', `data-id="${esc(id)}"`, 'danger')}</div></li>`).join('')}</ul>
+    <p class="muted">เก็บอยู่ในเบราว์เซอร์นี้เท่านั้น จะย้ายเครื่องหรือกันหาย ให้เปิดตัวละครแล้วดาวน์โหลดไฟล์ (.json)</p>`;
 }
 function landing() {
-  const has = st.levels?.length || st.name;
-  const cur = has ? `${esc(st.name || 'ไม่มีชื่อ')} · Level ${st.levels.length}` : '';
-  return `<section class="landing"><h2>จะทำอะไร</h2><div class="choices">
+  return `<section class="landing">${draftList()}<h2>จะทำอะไร</h2><div class="choices">
     <div class="choice"><h3>🆕 สร้างตัวละครใหม่</h3>
       <p>ทำทีละขั้น: Ability → Species → Background → Class → อุปกรณ์และร้านค้า → ตัวตน → ลง Google Sheet</p>
       <p class="muted">เริ่มที่ Level 1 หรือ Level 5 ตามกฎ <a href="${CONFIG.links.r01}" target="_blank">R01</a></p>
       ${btn('เริ่มสร้างตัวใหม่', 'startCreate', '', 'primary')}
-      ${has && (st.mode !== 'levelup' || CONFIG.levelup === false) ? btn(`ทำต่อ: ${cur}`, 'continueCreate') : ''}
-      <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload" data-mode="create"></label></p>
+      <p class="muted">มีไฟล์ตัวละคร (.json) ที่ทำค้างไว้: <label class="filebtn">📂 เปิดไฟล์ตัวละครมาทำต่อ<input type="file" accept=".json" data-action="upload"></label></p>
     </div>
-    ${CONFIG.levelup === false ? `<div class="choice"><h3>🛠️ เล่นตัวละครที่มี Sheet แล้ว <span class="tag">Beta</span></h3>
+    <div class="choice"><h3>🛠️ เล่นตัวละครที่มี Sheet แล้ว <span class="tag">Beta</span></h3>
       <p>ใช้เว็บ <b>Halcyon Desk</b> อัปเลเวล, เตรียม Spell และเปลี่ยนตัวเลือกตอน Rest, ซื้อขายของ และ Rebuild แล้วเว็บเขียนลง Sheet ให้</p>
       <p class="muted">สำหรับตัวละครที่ผ่านการตรวจแล้ว เข้าสู่ระบบด้วย Discord หรือเปิดจากลิงก์บนการ์ดหัวโพสต์ของตัวละคร ถ้ายังใช้ Sheet รุ่นเก่า ให้ Tally อัปเดตเป็น GSheet 2.1 ในไฟล์เดิมได้ (แนะนำให้สำรอง Sheet ไว้ก่อน)</p>
       <a class="btnlink primary" href="${CONFIG.links.desk}">เปิด Halcyon Desk →</a>
       <p class="warn">⚠ อยู่ในช่วง Beta ใช้ได้แต่อาจมี Bug ตรวจ Sheet หลังบันทึกทุกครั้ง ถ้าพบ Bug <a href="${CONFIG.links.bugs}" target="_blank" rel="noopener">รายงานได้เสมอ</a></p>
-      <p class="muted">ไม่ใช้เว็บก็ได้ แก้ใน Sheet เองแล้วพิมพ์ <code>!update</code> ใน Discord</p></div>` : `    <div class="choice"><h3>⬆️ อัปเลเวล / ซื้อขายของ</h3>
-      <p>สำหรับตัวละครที่มี Sheet จากเว็บนี้แล้ว: เพิ่ม Level ใหม่ ซื้อขายของ แล้วอัปเดต Sheet เดิม</p>
-      <p><b>เปิดตัวละครเข้าเว็บ</b> เลือกตามวิธีที่ใช้ลง Sheet ครั้งก่อน:</p>
-      <ol class="howto"><li><b>ครั้งก่อนให้เว็บสร้าง Sheet ให้ (วิธี A):</b> เปิด Sheet ของตัวละคร → แท็บ <b>Builder</b> → กด <b>เปิดตัวละครนี้ในเว็บ</b> <span class="muted">(ดีที่สุด เว็บอ่านของและเงินใน Sheet มาด้วย)</span></li>
-      <li><b>ครั้งก่อนนำเข้าไฟล์ผ่านเมนูใน Sheet (วิธี B):</b> ใน Sheet กดเมนู <b>Halcyon → ส่งออกไฟล์ตัวละคร (.json)</b> แล้วเปิดไฟล์นั้นที่นี่ <label class="filebtn">📂 เปิดไฟล์ตัวละคร (.json)<input type="file" accept=".json" data-action="upload" data-mode="levelup"></label>
-        <span class="muted">(ไฟล์ .json ที่เคยดาวน์โหลดจากเว็บก็เปิดได้ แต่ถ้าใน Sheet แก้ของหรือเงินไปแล้ว ให้ใช้ไฟล์ที่ส่งออกจาก Sheet)</span></li>
-      <li><b>Sheet รุ่นเก่า (เมนู Halcyon มีแค่ "นำเข้าตัวละคร / ส่งออกตัวละคร" ไม่มีคำว่าไฟล์):</b>
-        <details class="oldsheet"><summary>ย้ายตัวละครจาก Sheet เก่ามา Sheet ใหม่</summary>
-        <ol class="howto"><li>ใน Sheet เก่า กดเมนู <b>Halcyon → ส่งออกตัวละคร</b></li>
-        <li>ไปแท็บ <b>JSON</b> คลิกช่อง <b>A5</b> แล้วกด Ctrl+C</li>
-        <li>วางในกล่องนี้<textarea id="oldcode" rows="3" placeholder="วางโค้ดจากช่อง A5 ที่นี่"></textarea></li>
-        <li>วางลิงก์ Sheet เก่า เว็บจะดึงของและเงินล่าสุดจาก Sheet มาด้วย <span class="muted">(Sheet ต้องแชร์แบบ Anyone with the link)</span><input type="text" id="oldlink" placeholder="https://docs.google.com/spreadsheets/d/..."></li>
-        <li>
-        <button class="primary" data-action="pasteOld">📥 เปิดตัวละครจากโค้ด</button></li></ol>
-        <p class="muted">อัปเลเวลได้ตามปกติ เว็บจะบอกวิธีลงตัวละครใน Sheet ใหม่ตอนขั้นอัปเดต Sheet</p></details></li></ol>
-      ${has && st.mode === 'levelup' ? btn(`ทำต่อ: ${cur}`, 'continueLevelup') : ''}
-    </div>`}</div></section>`;
+      <p class="muted">ไม่ใช้เว็บก็ได้ แก้ใน Sheet เองแล้วพิมพ์ <code>!update</code> ใน Discord</p></div></div></section>`;
 }
-// Druid: Wild Shape known forms (shown under the level cards in both modes)
+// Druid: Wild Shape known forms (shown under the level cards)
 function wildShapeCard(d) {
   const ws = d.wildShape; if (!ws) return '';
   const list = ws.chosen.map((n, i) => { const p = formProblem(ws.forms[i], ws); return `<span class="chip">${esc(n)}${p ? ` <span class="warn">(${esc(p)})</span>` : ''}</span>`; }).join(' ');
@@ -224,24 +205,6 @@ function wildShapeCard(d) {
     <p class="muted">เลือกจาก Beast ใน Monster Manual (2025) ไม่นับ Swarm เปลี่ยนได้ 1 form ทุกครั้งที่จบ Long Rest (ระหว่างเล่นเปลี่ยนใน Halcyon Desk ได้)</p>
     <div>${list || '<span class="warn">ยังไม่ได้เลือก</span>'}</div>${btn('เลือก Beast form', 'pickWildShape')}</div>`;
 }
-function levelupPanel(d) {
-  const lock = Math.min(st.lockedLevels ?? st.levels.length, st.levels.length);
-  if (!st.levels.length) return `<section><h2>อัปเลเวล</h2><p class="warn">ยังไม่มีตัวละคร เปิดจาก Sheet (แท็บ Builder) หรือเปิดไฟล์ .json จากหน้าแรก</p></section>`;
-  const old = d.levelRows.filter((r) => r.index < lock);
-  let h = `<section><h2>อัปเลเวล ${esc(st.name || '')}</h2>
-    <p class="muted">Level ที่อยู่ใน Sheet แล้ว (1–${lock}) แก้ไม่ได้ในหน้านี้ เพิ่ม Level ใหม่ทีละขั้น เลือกตัวเลือกให้ครบ แล้วไปที่แท็บ "อัปเดต Sheet"</p>`;
-  h += details(`Level ที่มีแล้ว (${lock})`, `<ul>${old.map((r) => `<li>Level ${r.charLevel}: ${esc(r.clsName)} ${r.classLevel}${r.lv.subclass ? ` (${esc(r.lv.subclass)})` : ''}</li>`).join('')}</ul>`);
-  st.levels.forEach((lv, i) => {
-    if (i < lock) return;
-    const row = d.levelRows.find((r) => r.index === i);
-    if (row) h += levelCard(d, row);
-    else h += `<div class="card"><div class="cardhead"><b>Level ${i + 1}</b> ${sel(`levels.${i}.cls`, db.campaign.classes.map((c) => c.name), lv.cls, '— เลือก Class —')} <span class="warn">เลือก Class ที่จะได้ Level นี้</span></div></div>`;
-  });
-  if (st.levels.length < CONFIG.maxLevel) h += `<div class="addlvl">${btn(`+ เพิ่ม Level ${st.levels.length + 1}`, 'addLevel', '', 'primary')}</div>`;
-  if (st.levels.length > lock) h += btn('ลบ Level สุดท้าย', 'removeLevel', '', 'danger');
-  return h + wildShapeCard(d) + '</section>';
-}
-
 function sidebar(d) {
   const ab = R.ABIL.map((a) => `<div class="abil"><b>${R.ABIL_SHORT[a]}</b><span class="big">${d.ab[a].total}</span><span>${R.fmt(d.ab[a].mod)}</span>${d.saves.has(a) ? '<i title="Saving throw proficiency">●</i>' : ''}</div>`).join('');
   const hpRows = d.hp.rows.map((r) => `<tr><td>Lv ${r.charLevel}</td><td>${r.cls} ${r.classLevel}</td><td>${r.die} = ${r.dieVal}</td><td>${R.fmt(r.con)} CON</td><td>${r.bonus ? '+' + r.bonus : ''}</td><td><b>${r.val}</b></td></tr>`).join('');
@@ -260,12 +223,12 @@ function sidebar(d) {
   }).join('');
   const always = d.grants.filter((g) => g.picked?.length).map((g) => `${g.picked.join(', ')} <span class="muted">(${esc(g.label)})</span>`).join('<br>');
   const slots = d.slots.length ? d.slots.map((n, i) => `Lv${i + 1}×${n}`).join(' ') : '';
-  const m = modeOf(); const todo = todoByTab(d, m);
+  const todo = todoByTab(d);
   const todoBox = d.issues.length
     ? `<div class="todo"><b>ยังต้องทำ ${d.issues.length} อย่าง</b>${Object.entries(todo).map(([k, list]) => `<div class="tgrp">${esc(TAB_NAMES[k] || k)}</div>${list.map((t) => `<button class="titem" data-action="tab" data-tab="${k}">${esc(t)}</button>`).join('')}`).join('')}</div>`
     : '<div class="todo done">✓ เลือกครบทุกขั้นแล้ว</div>';
   return `${todoBox}
-  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${RB ? 'ตรวจและส่ง' : m === 'levelup' ? 'ไปหน้าอัปเดต Sheet' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
+  <div class="jsonbar"><button data-action="tab" data-tab="export">📤 ${RB ? 'ตรวจและส่ง' : 'ไปหน้าส่งออก'}</button> ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</div>
   <h3>${esc(st.name || 'ตัวละครใหม่')}</h3>
   <div class="muted">${d.level ? esc(classString(db, st, d)) : 'ยังไม่มี Class'} · Level ${d.level}</div>
   <div class="muted">${esc(d.race?._camp?.display || '')}${st.background.sheet ? ' · ' + esc(st.background.sheet) : ''}</div>
@@ -500,7 +463,7 @@ function profUI(d, filter) {
 // ---------- 4. levels ----------
 function levels(d) {
   const max = RB ? st.rebuild.level : CONFIG.createMaxLevel || 5;
-  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ${RB ? `Rebuild ต้องครบ Level ${max} เท่าเดิม เปลี่ยน Class ของแต่ละ Level ได้` : `ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}${CONFIG.levelup === false ? '' : ' (อัปเลเวลหลังจากนี้ใช้ "อัปเลเวล" ที่หน้าแรก)'}`}</p>`;
+  let h = `<section><h2>Class และ Level</h2><p class="muted">เลือกทีละ Level เหมือนตอนเล่นจริง แต่ละ Level เลือก Class ที่จะได้ Level นั้น (Multiclass ได้) แล้วเลือกตัวเลือกของ Level นั้น ${RB ? `Rebuild ต้องครบ Level ${max} เท่าเดิม เปลี่ยน Class ของแต่ละ Level ได้` : `ตัวใหม่เริ่มที่ Level 1 หรือ Level ${max}`}</p>`;
   st.levels.forEach((lv, i) => {
     const row = d.levelRows.find((r) => r.index === i);
     if (row) h += levelCard(d, row);
@@ -688,11 +651,7 @@ function wornAc(d) {
   const def = (d.feats || []).some((f) => /^defense$/i.test(String(f.name || ''))) ? 1 : 0;
   return R.wornAC(d, { armor: body, shield, armorBonus: def });
 }
-// ?sheet=21 in the address turns the 2.1 steps on for testing before CONFIG.sheetMode is set for everyone
-const testing21 = () => /[?&]sheet=21\b/.test(globalThis.location?.search || '');
-const use21 = () => CONFIG.sheetWrite === false && (CONFIG.sheetMode === '2.1' || testing21()) && st.mode !== 'levelup';
-const payloadFor = (d, e) => (use21() ? build21Payload : buildV4Payload)(db, st, d, e);
-function sheetPayloadNow() { const d = R.derive(db, st); const p = payloadFor(d, computeEquipment(d)); const { discord } = tallyInfo(p); return discord ? { ...p, discord } : p; }
+const sheetPayloadNow = () => { const d = R.derive(db, st); return build21Payload(db, st, d, computeEquipment(d)); };
 function equipment(d) {
   const e = computeEquipment(d);
   const optUI = (opts, path, cur, prefix, title) => {
@@ -732,105 +691,32 @@ function exportPanel(d) {
       <p><a class="btnlink primary" href="${esc(rbBack())}">ไปส่งคำขอใน Halcyon Desk →</a></p><p class="muted">ที่เลือกไว้บันทึกในเบราว์เซอร์นี้แล้ว กลับมาแก้ต่อได้</p></section>`;
   }
   const e = computeEquipment(d);
-  const payload = payloadFor(d, e);
-  const up = st.mode === 'levelup';
-  return `<section class="export"><h2>${up ? 'อัปเดต Sheet ของตัวละคร' : 'ส่งออกไป Google Sheet ของแคมเปญ'}</h2>
+  const payload = build21Payload(db, st, d, e);
+  return `<section class="export"><h2>ส่งออกไป Google Sheet ของแคมเปญ</h2>
     ${d.issues.length ? `<p class="warn">ยังมี ${d.issues.length} ข้อที่เลือกไม่ครบ (ดูกล่องด้านข้าง) ส่งออกได้แต่ DM จะขอให้แก้</p>` : '<p class="ok">✔ เลือกครบแล้ว</p>'}
     ${d.warnings.length ? `<p class="warn">มี ${d.warnings.length} ข้อที่ DM ต้องตรวจ (ดูกล่องด้านข้าง ไม่บังคับแก้)</p>` : ''}
     ${shopState(db, st, e).short ? '<p class="warn">ร้านค้า: เงินไม่พอกับของที่ซื้อ แก้ที่แท็บร้านค้าก่อน (Sheet จะลงเงินเป็น 0)</p>' : ''}
     ${payload.overflow?.length ? `<p class="warn">${overflowText(payload.overflow).map(esc).join('<br>')}</p>` : ''}
     ${payload.issues21?.length ? `<p class="warn">${payload.issues21.map(esc).join('<br>')}</p>` : ''}
-    ${CONFIG.webAppUrl ? sheetForms(payload) : '<p class="warn">ยังสร้าง Sheet ไม่ได้: DM ยังไม่ได้ตั้งค่า Web App (ใส่ลิงก์ใน js/config.js ช่อง webAppUrl)</p>'}
-    ${up ? '' : `<h3>สรุปสำหรับแนบ Ticket</h3>
+    ${sheetForms()}
+    <h3>สรุปสำหรับแนบ Ticket</h3>
     <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac))}</textarea>
-    ${btn('📋 คัดลอกสรุป', 'copySummary')}`}
+    ${btn('📋 คัดลอกสรุป', 'copySummary')}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
     <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
     ${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <label class="filebtn">📂 เปิดไฟล์ตัวละคร<input type="file" accept=".json" data-action="upload"></label>
-    ${btn('เริ่มตัวละครใหม่', 'reset', '', 'danger')}</section>`;
+    ${btn('+ สร้างอีกตัว', 'startCreate')}</section>`;
 }
 
-// Two ways onto the sheet: A) the web writes it (Google permission), B) the player pastes a code into the sheet's own menu.
-// Tally's thread post goes first (both ways use it).
-// Tally's thread post for this level-up / shop round. It rides along with the sheet step (way A's page, or the
-// .json file for way B's menu); the DM project (CONFIG.loreUrl), where the webhook lives, sends it.
-function tallyInfo(payload) {
-  const thread = st.shop?.thread || '';
-  const postText = CONFIG.discordPost && st.mode === 'levelup' ? threadPost(db, st, lastD || R.derive(db, st)) : '';
-  const sid = sheetIdOf(st.sheet?.url) || st.sheet?.id || '';
-  // the card's picture changes only when a link is put in for this post; otherwise the card keeps its picture
-  const header = headerEmbed({ ...(payload.cells?.['v2.1'] || {}), C176: st.cardImg || '', I176: '' }, sid);
-  // with no text (nothing new to post) the thread still rides along: moving an old sheet to v4 posts the new link
-  const discord = THREAD_RE.test(thread) && CONFIG.loreUrl && (postText || st.mode === 'levelup') ? { thread, text: postText, header, url: CONFIG.loreUrl } : null;
-  return { thread, postText, header, discord };
-}
-function sheetForms(payload) {
-  const up = st.mode === 'levelup';
-  const builderUrl = globalThis.location?.href ? location.href.split('#')[0].split('?')[0] : '';
-  const { thread, postText, header, discord } = tallyInfo(payload);
-  const form = (extra, label, cls) => `<form method="post" action="${esc(CONFIG.webAppUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="payload" value="${esc(JSON.stringify({ ...payload, builderUrl, ...(discord ? { discord } : {}), ...extra }))}"><button class="${cls}" type="submit">${label}</button></form>`;
-  const id = sheetIdOf(st.sheet?.url) || (st.sheet?.url ? '' : st.sheet?.id || '');
-  const tplCopy = CONFIG.links?.sheetCopy || '#';
-  let h = '';
-  // ---- Tally (thread post): fill in before the sheet step, it posts by itself after ----
-  if (CONFIG.discordPost && up) {
-    h += `<div class="card"><h3>📣 โพสต์ลง thread ของตัวละคร (Tally)</h3><p class="muted">ใส่ลิงก์ thread ก่อนลง Sheet แล้ว Tally จะโพสต์และอัปเดตการ์ดหัวโพสต์ให้เองหลังลง Sheet เสร็จ (ทั้งวิธี A และ B)</p>
-      <label>ลิงก์ thread ของตัวละครใน Discord <input type="text" data-path="shop.thread" value="${esc(thread)}" placeholder="https://discord.com/channels/..."></label>`;
-    if (thread && !THREAD_RE.test(thread)) h += '<p class="warn">ลิงก์ thread ไม่ถูกต้อง: ใน Discord คลิกขวาที่ thread → Copy Link</p>';
-    h += `<label>เปลี่ยนภาพบนการ์ดหัวโพสต์ <span class="muted">(ไม่บังคับ ใช้ลิงก์ไฟล์ภาพตรง เช่น Imgur/ImgBB)</span><input type="text" data-path="cardImg" value="${esc(st.cardImg || '')}" placeholder="เว้นว่าง = ใช้ภาพเดิมบนการ์ด"></label>`;
-    h += postText
-      ? `<details><summary>ดูข้อความที่ Tally จะโพสต์ / โพสต์เองถ้า Tally ไม่โพสต์</summary><textarea id="tallypost" readonly rows="${Math.min(14, postText.split('\n').length + 1)}">${esc(postText)}</textarea>${btn('📋 คัดลอก', 'copyTally')}
-        ${discord && postText ? `<form method="post" action="${esc(CONFIG.loreUrl)}" target="_blank" accept-charset="UTF-8"><input type="hidden" name="action" value="discord"><input type="hidden" name="thread" value="${esc(thread)}"><input type="hidden" name="text" value="${esc(postText)}"><input type="hidden" name="header" value="${esc(JSON.stringify(header))}"><button type="submit">📣 ให้ Tally โพสต์ตอนนี้</button></form><p class="muted">ใช้เมื่อลง Sheet แล้วแต่ Tally ไม่โพสต์ (กดซ้ำจะโพสต์ซ้ำ)</p>` : ''}</details>`
-      : '<p class="muted">ยังไม่มีอะไรให้โพสต์ (ยังไม่ได้อัปเลเวลหรือซื้อขายของ)</p>';
-    h += '</div>';
-  }
-  // writing sheets is switched off while the sheet is rebuilt (CONFIG.sheetWrite: false): summary + file only
-  if (use21()) {
-    h += `${CONFIG.tallyApi ? T.cardHtml(st.tallyUrl, st.name, CONFIG.links?.sheet21Copy) : ''}<details class="card"${CONFIG.tallyApi ? '' : ' open'}><summary>วิธีสำรอง: นำเข้าไฟล์ .json เอง</summary>
-      <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
-      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
-      <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
-      <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
-      <li>ส่งลิงก์ Sheet พร้อมสรุป Ticket ด้านล่างให้ DM</li></ol>
-      <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></details>`;
-    return h;
-  }
-  if (CONFIG.sheetWrite === false) {
-    h += `<div class="card note"><h3>📄 การลง Google Sheet ปิดชั่วคราว</h3>
-      <p>ระหว่างนี้เว็บใช้สร้างตัวละครและสรุป Ticket อย่างเดียว ยังไม่สร้างหรืออัปเดต Sheet ให้ (กำลังปรับ Sheet ใหม่ให้เสถียร)</p>
-      <ol class="howto">${up ? '<li>แก้ Sheet ของตัวละครเองตามที่เลือกในเว็บ แล้วแจ้ง DM</li>' : '<li>คัดลอกสรุป Ticket ด้านล่างส่งให้ DM</li>'}
-      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')} <span class="muted">เก็บไว้ ใช้เปิดในเว็บอีกครั้ง และใช้ลง Sheet แบบใหม่เมื่อเปิดให้ใช้</span></li></ol></div>`;
-    return h;
-  }
-  if (fromOldSheet && up) h += `<div class="card note"><h3>📦 ย้ายจาก Sheet เก่า</h3><p>Sheet เก่ารับตัวละครจากเว็บตอนนี้ไม่ได้แล้ว ให้ลงตัวละครใน Sheet ใหม่ (ทำครั้งเดียว ครั้งหน้าอัปเลเวลตามปกติ)</p>
-    <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheetCopy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a></li>
+// Onto the sheet: Tally fills the player's copy, or the player imports the file through the sheet's own menu
+function sheetForms() {
+  return `${CONFIG.tallyApi ? T.cardHtml(st.tallyUrl, st.name, CONFIG.links?.sheet21Copy) : ''}<details class="card"${CONFIG.tallyApi ? '' : ' open'}><summary>วิธีสำรอง: นำเข้าไฟล์ .json เอง</summary>
+    <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
     <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
-    <li>ใน Sheet ใหม่ กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์</li>
-    <li>ตั้งแชร์ Sheet ใหม่เป็น Anyone with the link (Viewer) แล้วใน Discord พิมพ์ <code>!import ลิงก์Sheetใหม่</code> ให้ Avrae ใช้ Sheet ใหม่</li></ol>
-    <p class="muted">${st.sheetCells ? 'ของและเงินดึงมาจาก Sheet เก่าแล้ว' : 'ไม่ได้ใส่ลิงก์ Sheet เก่า ของที่พิมพ์เพิ่มใน Sheet เก่าเองจะไม่ตามมา ตรวจที่แท็บร้านค้าก่อนดาวน์โหลด'} ถ้าใส่ลิงก์ thread ไว้ Tally จะเปลี่ยนลิงก์ Sheet บนการ์ดหัวโพสต์เป็น Sheet ใหม่ให้</p></div>`;
-  h += `<h3>${fromOldSheet && up ? 'หรือเลือกวิธีอื่น' : 'เลือกวิธีลงข้อมูลใน Sheet (ทำแค่วิธีเดียว)'}</h3><div class="ways">`;
-  // ---- A: the web writes the sheet ----
-  h += `<div class="way"><h4>🅰 ให้เว็บกรอก Sheet ให้ <span class="tag">ง่ายสุด</span></h4>
-    <p class="muted">กดปุ่มเดียวจบ ครั้งแรก Google จะขอสิทธิ์ ให้ติ๊ก <b>เลือกทั้งหมด</b> (ถ้าขึ้นว่าแอปยังไม่ผ่านการตรวจ กด Advanced → Go to … → Allow)</p>`;
-  if (up) {
-    h += `<label>ลิงก์ Sheet ของตัวละครนี้ <input type="text" data-path="sheet.url" value="${esc(st.sheet?.url || '')}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>`;
-    h += id ? form({ target: id }, '🔄 อัปเดต Sheet เดิม', 'primary') + '<p class="muted">เขียนค่าใหม่ลง Sheet เดิม ถ้ามีช่องที่แก้เองใน Sheet จะขึ้นรายการให้ดูก่อนเขียนทับ</p>'
-      : '<p class="muted">ใส่ลิงก์ Sheet ด้านบนแล้วจะมีปุ่มอัปเดต</p>';
-  } else {
-    h += form({}, '📄 สร้าง Sheet ใหม่ใน Google Drive ของฉัน', 'primary');
-    h += '<p class="muted">ได้ Sheet ใหม่ที่กรอกครบ พร้อมหมายเหตุรายละเอียด Spell และ Feature</p>';
-  }
-  h += '</div>';
-  // ---- B: paste a code into the sheet's menu ----
-  h += `<div class="way"><h4>🅱 นำเข้าไฟล์ผ่านเมนูใน Sheet <span class="tag">ไม่ต้องให้สิทธิ์เว็บ</span></h4>
-    <p class="muted">สำหรับคนที่ไม่อยากให้เว็บเข้าถึง Google Drive สิทธิ์ที่ขอมีแค่ Sheet ไฟล์นั้นไฟล์เดียว</p>
-    <ol class="howto">
-      <li>${up ? `เปิด Sheet ของตัวละคร <span class="muted">(ถ้าไม่มีเมนู Halcyon เพราะทำสำเนามาจากไฟล์อื่นหรือ Sheet รุ่นเก่า: <a href="${esc(tplCopy)}" target="_blank">ทำสำเนา Sheet ต้นฉบับ</a> ใหม่ แล้วนำเข้าไฟล์ในสำเนานั้นแทน)</span>`
-        : `ทำสำเนา Sheet ต้นฉบับ: <a class="btnlink" href="${esc(tplCopy)}" target="_blank">📄 ทำสำเนา Sheet ต้นฉบับ</a>`}</li>
-      <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
-      <li>ใน Sheet กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ที่เพิ่งดาวน์โหลด รอจนขึ้นว่ากรอกเสร็จ <span class="muted">(ครั้งแรก Google ขอสิทธิ์เฉพาะ Sheet นี้ ถ้าไม่เห็นเมนู Halcyon ให้รีเฟรช Sheet)</span></li>
-    </ol></div></div>`;
-  return h;
+    <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
+    <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
+    <li>ส่งลิงก์ Sheet พร้อมสรุป Ticket ด้านล่างให้ DM</li></ol>
+    <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></details>`;
 }
 
 async function tallyFill(link, again) {
@@ -853,9 +739,8 @@ function shopPanel(d) {
   const e = computeEquipment(d);
   const S = shopState(db, st, e);
   const log = st.shop?.log || [];
-  const from = S.base.fromSheet ? 'ของและเงินใน Sheet ตอนเปิดในเว็บ' : st.mode === 'levelup' ? '<span class="warn">อุปกรณ์เริ่มต้นจากเว็บ (เปิดจากไฟล์ ไม่ได้อ่านของใน Sheet: ถ้าใน Sheet มีของเปลี่ยนไปแล้ว ให้เปิดจากแท็บ Builder ใน Sheet แทน)</span>' : 'อุปกรณ์และเงินเริ่มต้น';
   let h = `<section><h2>ร้านค้า</h2>
-    <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจาก${from} (${priceText(S.base.cp)})</span></p>
+    <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจากอุปกรณ์และเงินเริ่มต้น (${priceText(S.base.cp)})</span></p>
     <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
     ${S.short ? '<p class="warn">เงินไม่พอ: เอาของออกจากรายการ หรือขายของก่อน</p>' : ''}
     ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}
@@ -872,10 +757,7 @@ function shopPanel(d) {
   const text = shopSummary(st, S);
   if (text) {
     h += `<section><h3>ข้อความสรุปสำหรับโพสต์ใน thread ของตัวละคร</h3><textarea id="shopsum" readonly rows="${Math.min(12, log.length + 3)}">${esc(text)}</textarea>${btn('📋 คัดลอก', 'copyShop')}`;
-    if (CONFIG.webAppUrl && CONFIG.discordPost && CONFIG.levelup !== false) {
-      h += `<p class="muted">Tally จะโพสต์สรุปนี้ลง thread ให้เองหลังลง Sheet: ใส่ลิงก์ thread ที่แท็บ${st.mode === 'levelup' ? 'อัปเดต Sheet' : 'ส่งออก'}</p>`;
-    }
-    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ${use21() ? 'ตอนให้ Tally กรอก Sheet หรือนำเข้าไฟล์' : st.mode === 'levelup' ? 'ตอนกด "อัปเดต Sheet เดิม"' : 'ตอนกดสร้าง Sheet'}</p></section>`;
+    h += `<p class="muted">ของและเงินหลังซื้อขายจะลง Sheet ตอนให้ Tally กรอก Sheet หรือนำเข้าไฟล์</p></section>`;
   }
   return h;
 }
@@ -1198,13 +1080,16 @@ function onClick(ev) {
       if (v >= 8 && v <= 15 && cost <= 27) s.base[ab] = v;
     });
   }
-  if (a === 'home') { if (!st.mode && modeOf()) st.mode = modeOf(); atHome = true; save(); render(); return; }
-  if (a === 'startCreate') { setOldSheet(false);
-    if ((st.levels.length || st.name) && !confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างในเบราว์เซอร์นี้จะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) return;
-    st = R.newCharacter(); st.mode = 'create'; atHome = false; save(); tab = 'basics'; render(); return;
+  if (a === 'home') { if (RB) return; save(); atHome = true; render(); window.scrollTo(0, 0); return; }
+  if (a === 'startCreate') { show('', R.newCharacter()); return; }
+  if (a === 'openDraft') { const o = Drafts.load(b.dataset.id); if (o) show(b.dataset.id, o); else render(); return; }
+  if (a === 'delDraft') {
+    if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
+    const o = Drafts.load(b.dataset.id);
+    if (o && !confirm(`ลบ ${o.name || 'ตัวละครที่ยังไม่มีชื่อ'} (${draftClass(o)}) ออกจากเบราว์เซอร์นี้? กู้คืนไม่ได้ (Sheet ที่ทำไปแล้วไม่ถูกลบ)`)) return;
+    if (b.dataset.id === Drafts.current()) st = R.newCharacter();
+    Drafts.remove(b.dataset.id); render(); return;
   }
-  if (a === 'continueCreate') { atHome = false; tab = 'basics'; update((s) => { s.mode = 'create'; if (CONFIG.levelup === false) delete s.lockedLevels; }); return; }
-  if (a === 'continueLevelup') { atHome = false; tab = 'levelup'; update((s) => { s.mode = 'levelup'; }); return; }
   if (a === 'pickWildShape') {
     const ws = lastD.wildShape; if (!ws) return;
     const SZ = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' };
@@ -1252,10 +1137,8 @@ function onClick(ev) {
     const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
     if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
   });
-  if (a === 'copyTally') { try { navigator.clipboard.writeText($('#tallypost').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#tallypost').select(); } }
   if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
-  if (a === 'home' && RB) return;
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'tallyLogin') { save(); T.login(); return; }
   if (a === 'tallyLogout') { T.logout(); showWho(); render(); return; }
@@ -1272,22 +1155,6 @@ function onClick(ev) {
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
     l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
   }
-  if (a === 'pasteOld') {
-    const txt = document.getElementById('oldcode')?.value || '';
-    const id = sheetIdOf(document.getElementById('oldlink')?.value || '');
-    if (!txt.trim()) { alert('วางโค้ดจากช่อง A5 ของ Sheet เก่าก่อน'); return; }
-    if (!id && !confirm('ยังไม่ได้ใส่ลิงก์ Sheet เก่า: ของและเงินจะเป็นตามที่เว็บบันทึกไว้ครั้งล่าสุด ของที่พิมพ์เพิ่มใน Sheet เองจะไม่ตามมา\n\nเปิดต่อโดยไม่ใช้ลิงก์?')) return;
-    b.disabled = true; b.textContent = 'กำลังอ่าน Sheet เก่า…';
-    readCode(txt).catch(() => { throw new Error('code'); })
-      .then(async (o) => { const cells = id ? await readPlayerCells(id).catch(() => { throw new Error('sheet'); }) : null; setOldSheet(true); openCharacter(o, 'levelup', cells); })
-      .catch((err) => {
-        b.disabled = false; b.textContent = '📥 เปิดตัวละครจากโค้ด';
-        alert(err.message === 'sheet' ? 'อ่าน Sheet เก่าไม่ได้: ใน Sheet กด Share → General access เป็น Anyone with the link แล้วลองใหม่ (หรือเช็กว่าลิงก์ถูกไฟล์)'
-          : 'อ่านโค้ดนี้ไม่ได้: ใน Sheet เก่ากดเมนู Halcyon → ส่งออกตัวละคร แล้วคัดลอกช่อง A5 ของแท็บ JSON มาทั้งช่อง');
-      });
-    return;
-  }
-  if (a === 'reset') { if (confirm('เริ่มตัวละครใหม่? ตัวละครที่ทำค้างจะหายถ้ายังไม่ได้ดาวน์โหลดเก็บไว้')) { st = R.newCharacter(); st.mode = 'create'; T.tally.done = null; T.tally.err = ''; save(); tab = 'basics'; render(); } }
 }
 
 // open a character from a .json file's text or a code from an old-menu sheet (HC1:… or JSON)
@@ -1297,22 +1164,18 @@ async function readCode(txt) {
   const bytes = Uint8Array.from(atob(txt.slice(4).replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
-// cells: the sheet's own inventory, money and worn armor (from the sheet menu's file, or read from an old sheet's link)
-function openCharacter(o, mode, cells) {
-  st = migrate(o.state && o.app ? o.state : o);
-  if (!st || !Array.isArray(st.levels)) throw new Error('not a character');
-  if (mode === 'create') { st.mode = 'create'; st.lockedLevels = 0; tab = 'basics'; }
-  else if (mode === 'levelup') { st.mode = 'levelup'; st.lockedLevels = st.levels.length; st.sheetCells = cells || o.sheetCells || null; if (o.sheet?.id) st.sheet = o.sheet; st.cardImg = ''; st.shop = { log: [], thread: st.shop?.thread || '' }; st.baseline = baselineOf(st); tab = 'levelup'; } else if (!st.mode) st.mode = 'create';
-  atHome = false; save(); render();
+function openCharacter(o) {
+  o = o?.state && o.app ? o.state : o;
+  if (!o || !Array.isArray(o.levels)) throw new Error('not a character');
+  show('', o);
 }
 
 function onChange(ev) {
   const t = ev.target;
   if (t.dataset.action === 'upload') {
     const f = t.files[0]; if (!f) return;
-    const lvUp = t.dataset.mode === 'levelup';
-    f.text().then(readCode).then((o) => { setOldSheet(false); openCharacter(o, lvUp ? 'levelup' : t.dataset.mode); })
-      .catch(() => alert('ไฟล์ไม่ถูกต้อง'));
+    f.text().then(readCode).then(openCharacter).catch(() => alert('ไฟล์ไม่ถูกต้อง'));
+    t.value = '';
     return;
   }
   if (t.dataset.special === 'bgasi') {
@@ -1332,7 +1195,7 @@ function onChange(ev) {
     update((s) => { let cur = getPath(s, path) || []; if (t.checked) { if (cur.length < max) cur = [...cur, t.value]; } else cur = cur.filter((x) => x !== t.value); setPath(s, path, cur); });
     return;
   }
-  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$|^sheet\.url$|^shop\.thread$/.test(t.dataset.path)) render(); return; }
+  if (t.dataset.path && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text'))) { if (/Url$/.test(t.dataset.path)) render(); return; }
   if (t.dataset.path) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
