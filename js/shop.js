@@ -35,6 +35,8 @@ const PROP = { '2H': 'Two-Handed', A: 'Ammunition', AF: 'Ammunition (Firearm)', 
 const DMG = { A: 'Acid', B: 'Bludgeoning', C: 'Cold', F: 'Fire', O: 'Force', L: 'Lightning', N: 'Necrotic', P: 'Piercing', I: 'Poison', Y: 'Psychic', R: 'Radiant', S: 'Slashing', T: 'Thunder' };
 const typeOf = (it) => String(it?.type || '').split('|')[0];
 
+// what a line of the log comes to: whole copper only (a Sling Bullet is 1/5 CP), rounded up when buying and down when selling
+export const lineCp = (e) => { const n = e.cp * e.qty; return e.act === 'sell' ? Math.floor(n + 1e-6) : Math.ceil(n - 1e-6); };
 export const priceText = (cp) => money(cp).text;
 // "5 GP, 3 lb." line of a note
 const costLine = (cp, w) => [cp != null ? priceText(cp) : '', w ? `${w} lb.` : ''].filter(Boolean).join(', ');
@@ -75,7 +77,7 @@ export function catalog(db) {
 }
 // Crafter (Player's Handbook 2024): 20 percent off every nonmagical item the character buys. Potions, scrolls, magic items and services stay at full price
 const magical = (db, e) => /^(Potion|Spell Scroll)\|/.test(e.id || '') || /\+\d|^\s*(potion|spell scroll)\b/i.test(e.name) || (db.itemsByName?.get(norm(e.name)) || []).some((i) => i.rarity && i.rarity !== 'none');
-export const crafterPrice = (db, e, on) => { const full = e.full ?? e.cp; return on && !e.service && !magical(db, e) ? Math.max(1, Math.round(full * 0.8)) : full; };
+export const crafterPrice = (db, e, on) => { const full = e.full ?? e.cp; return on && !e.service && !magical(db, e) ? (full < 1 ? full * 0.8 : Math.max(1, Math.round(full * 0.8))) : full; };
 // the log keeps the full price in `full`, so gaining or losing the feat changes the price paid
 export function repriceLog(db, log, on) {
   for (const e of log || []) { if (e.act !== 'buy') continue; const full = e.full ?? e.cp, cp = crafterPrice(db, e, on); e.cp = cp; if (cp !== full) e.full = full; else delete e.full; }
@@ -116,13 +118,13 @@ export function shopState(db, st, equip) {
   for (const g of equip?.granted || []) if (!find(g.name)) items.push({ name: g.name, qty: 1, granted: true, from: g.from });
   for (const e of st.shop?.log || []) {
     if (e.act === 'buy') {
-      cp -= e.cp * e.qty;
+      cp -= lineCp(e);
       if (e.service) continue;
       if (e.custom) { items.push({ name: e.name, qty: e.qty, custom: true, cp: e.full ?? e.cp, w: e.w, bought: true }); continue; }
       const have = find(e.name);
       if (have) have.qty += e.qty; else items.push({ name: e.name, qty: e.qty, src: e.src, bought: true });
     } else if (e.act === 'sell') {
-      cp += e.cp * e.qty;
+      cp += lineCp(e);
       const have = find(e.name);
       if (have) have.qty -= e.qty;
     }
@@ -161,7 +163,7 @@ export function shopSummary(st, state) {
   const buy = log.some((e) => e.act === 'buy' && !e.service), sell = log.some((e) => e.act === 'sell'), svc = log.some((e) => e.service);
   const did = [buy && sell ? 'ซื้อขายของ' : buy ? 'ซื้อของ' : sell ? 'ขายของ' : '', svc ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join(' และ');
   const L = ['⚙️ **บันทึกการค้า · The Halcyon Society**', `คุณ **${who}** ได้ทำการ${did} ตามรายการนี้`];
-  for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(e.cp * e.qty)}${e.custom ? ` (พิมพ์เอง${e.qty > 1 ? ` ชิ้นละ ${priceText(e.cp)}` : ''})` : ''}${e.full ? ' (ลด 20% จาก Crafter)' : ''}`);
+  for (const e of log) L.push(`• ${e.service ? 'จ้าง' : e.act === 'buy' ? 'ซื้อ' : 'ขาย'} ${e.name}${e.qty > 1 ? ` ×${e.qty}` : ''} · ${e.act === 'buy' ? '−' : '+'}${priceText(lineCp(e))}${e.custom ? ` (พิมพ์เอง${e.qty > 1 ? ` ชิ้นละ ${priceText(e.cp)}` : ''})` : ''}${e.full ? ' (ลด 20% จาก Crafter)' : ''}`);
   L.push(`ยอดเงินคงเหลือ: **${state.money.text}**`);
   return L.join('\n');
 }

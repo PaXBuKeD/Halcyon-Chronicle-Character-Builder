@@ -7,7 +7,7 @@ import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
-import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, crafterPrice, repriceLog, priceText, itemNote } from './shop.js';
+import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, lineCp, shopSummary, crafterPrice, repriceLog, priceText, itemNote } from './shop.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { build21Payload } from './sheet21.js';
@@ -896,7 +896,7 @@ function shopPanel(d) {
     <div class="row"><label>ชื่อของ <input type="text" id="ownName" maxlength="60" placeholder="เช่น Diamond"></label><label>ราคาต่อชิ้น <input type="number" id="ownPrice" min="0" step="any"></label><label>หน่วย <select id="ownUnit"><option value="100">GP</option><option value="10">SP</option><option value="1">CP</option></select></label><label>จำนวน <input type="number" id="ownQty" min="1" value="1"></label><label>น้ำหนัก (lb.) <input type="number" id="ownW" min="0" step="any"></label>${btn('เพิ่ม', 'shopOwn')}</div><p class="warn" id="ownErr" role="alert"></p></section>`;
   // what was bought / sold this time
   h += `<section><h3>รายการซื้อขายรอบนี้</h3>${log.length ? `<table class="tbl"><tr><th></th><th>ของ</th><th>จำนวน</th><th>ราคา</th><th></th></tr>${log.map((x, i) => `<tr><td>${x.act === 'buy' ? 'ซื้อ' : 'ขาย'}</td><td>${esc(x.name)}${x.sub ? ` <span class="muted">${esc(x.sub)}</span>` : ''}</td>
-      <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}${x.full ? ` <s class="muted">${priceText(x.full * x.qty)}</s>` : ''}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
+      <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(lineCp(x))}${x.full ? ` <s class="muted">${priceText(lineCp({ ...x, cp: x.full }))}</s>` : ''}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
   // selling
   const owned = S.items.filter((x) => !x.magic && !x.custom).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
   h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
@@ -1336,7 +1336,7 @@ function onClick(ev) {
     const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
     if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
   });
-  if (a === 'copyShop') { try { navigator.clipboard.writeText($('#shopsum').value); b.textContent = '✔ คัดลอกแล้ว'; } catch { $('#shopsum').select(); } }
+  if (a === 'copyShop') copyBox(b, '#shopsum');
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'tallyLogin') { save(); T.login(); return; }
@@ -1344,10 +1344,7 @@ function onClick(ev) {
   if (a === 'tallyBot') { Promise.resolve(navigator.clipboard?.writeText(T.tally.bot)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'ลากเลือกแล้วคัดลอกเอง'; }); return; }
   if (a === 'tallyCopy') { Promise.resolve(navigator.clipboard?.writeText(`${T.tally.done.link}\n\n${$('#summary')?.value || ''}`)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'คัดลอกไม่ได้ ใช้ลิงก์และสรุปด้านล่าง'; }); return; }
   if (a === 'tallyFill') { tallyFill($('#tallylink')?.value.trim() || ''); return; }
-  if (a === 'copySummary') {
-    const fallback = () => { const t = $('#summary'); if (!t) return; t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
-    try { Promise.resolve(navigator.clipboard.writeText($('#summary').value)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
-  }
+  if (a === 'copySummary') copyBox(b, '#summary');
   if (a === 'download') {
     // the file holds what the Sheet needs too (menu Halcyon → นำเข้า in the Sheet), and opens back in the web
     const blob = new Blob([JSON.stringify(sheetPayloadNow(), null, 1)], { type: 'application/json' });
@@ -1356,6 +1353,11 @@ function onClick(ev) {
   }
 }
 
+// Copy a text box; where the browser does not allow it, select the text for Ctrl+C
+function copyBox(b, box) {
+  const fallback = () => { const t = $(box); if (!t) return; t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
+  try { navigator.clipboard.writeText($(box).value).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
+}
 // open a character from a .json file's text or a code from an old-menu sheet (HC1:… or JSON)
 async function readCode(txt) {
   txt = String(txt || '').replace(/^﻿/, '').trim();
