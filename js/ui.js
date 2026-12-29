@@ -180,6 +180,7 @@ function startRules(d) {
   spellChecks(d);
   if (RB) return;
   if (!st.name?.trim()) d.issues.push('ชื่อตัวละคร: ยังไม่ได้ตั้ง');
+  if (!['pointbuy', 'array'].includes(st.abilityMethod)) d.issues.push('Point Buy หรือ Standard Array: ยังไม่ได้เลือกวิธีกำหนดค่าเริ่มต้น'); // a file edited by hand
   for (const n of computeEquipment(d).notes) d.issues.push(`อุปกรณ์: ${n}`);
   const worn = wornAc(d), has = (k) => d.armorProf.some((x) => norm(x).startsWith(k));
   const bare = [worn.armor && !has(worn.armor.kind) && worn.armor.name, worn.shield && !has('shield') && 'Shield'].filter(Boolean);
