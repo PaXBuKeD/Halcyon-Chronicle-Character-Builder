@@ -332,3 +332,7 @@ ul.skills { list-style: none; margin: 0; padding: 0; }
 @media (max-width: 700px) { .cards .mbody { grid-template-columns: 1fr; } .cards .mlist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #panel:focus, .pb:focus { outline: none; }
 .mtools .mrow { min-width: 0; max-width: 100%; } .mtools input { min-width: 0; }
+/* cards or list */
+.vsw { display: flex; flex: none; } .vsw button { border-radius: 0; color: var(--muted); } .vsw button:first-child { border-radius: 10px 0 0 10px; } .vsw button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.vsw button[aria-pressed="true"] { background: #3a2716; border-color: var(--orange); color: var(--orange-text); }
+@media (max-width: 700px) { .vsw .t { display: none; } .vsw button { min-width: 42px; padding: 6px 8px; } }

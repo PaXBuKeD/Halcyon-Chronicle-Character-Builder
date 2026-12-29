@@ -872,8 +872,11 @@ function shopPanel(d) {
 
 // ---------- picker modal ----------
 // items: {id, label, labelHtml?, sub?, group?, f?: {Facet: value|[values]}, disabled?}
+const VIEW = 'halcyon-picker-view';
+const viewMode = (v) => { try { if (v) localStorage.setItem(VIEW, v); return localStorage.getItem(VIEW) || 'cards'; } catch { return v || 'cards'; } };
 function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail, cards = null }) {
   const m = $('#modal'), opener = spotOf(document.activeElement);
+  let grid = !!cards && viewMode() !== 'list'; // cards or a plain list: the player's choice, kept in this browser
   const close = () => { m.hidden = true; m.classList.remove('showdetail'); $('.mlist', m).innerHTML = ''; toSpot(opener); };
   // a pick made before the class or level changed may no longer be on the list
   const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = (innerWidth > 700 && chosen[0]) || null; // phones show one half at a time: start on the list
@@ -887,8 +890,8 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   const facetNames = Object.keys(facetOpts);
   // facets where an item can have several values (Ability Score, Skill, Trait…) start as "must have all"
   const fmode = Object.fromEntries(facetNames.map((n) => [n, items.some((i) => facetVals(i, n).length > 1) ? 'and' : 'or']));
-  m.innerHTML = `<div class="mbox ${cards ? 'cards' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mhead"><b>${title}</b><button data-m="close" aria-label="ปิด">✕</button></div>
-    <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา..." aria-label="ค้นหา">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}</div>
+  m.innerHTML = `<div class="mbox ${grid ? 'cards' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mhead"><b>${title}</b><button data-m="close" aria-label="ปิด">✕</button></div>
+    <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา..." aria-label="ค้นหา">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}${cards ? `<span class="vsw" role="group" aria-label="รูปแบบการแสดง">${[['cards', '▦', 'การ์ด'], ['list', '☰', 'รายการ']].map(([v, i, l]) => `<button data-m="view" data-v="${v}" aria-pressed="${grid === (v === 'cards')}" title="แสดงเป็น${l}"><span aria-hidden="true">${i}</span> <span class="t">${l}</span></button>`).join('')}</span>` : ''}</div>
     ${hasGroups ? `<div class="groupchips"><button class="gchip on" data-g="">ทั้งหมด</button>${groups.map((v) => `<button class="gchip" data-g="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
     ${facetNames.length ? `<div class="fpanel" hidden><div class="fhint muted">กด 1 ครั้ง <span class="pill in">เอา</span> · 2 ครั้ง <span class="pill out">ไม่เอา</span> · 3 ครั้ง ยกเลิก <button class="flink" data-m="fclear">ล้างทั้งหมด</button></div>${facetNames.map((n) => `<div class="fsec"><div class="fname">${esc(n)}<span><button class="fmode" data-m="fmode" data-f="${esc(n)}"></button><button class="flink" data-m="fclr" data-f="${esc(n)}">ล้าง</button></span></div><div class="fpills">${facetOpts[n].map((v) => `<button class="pill" data-m="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}</div>
     <div class="mbody"><div class="mlist" role="listbox" aria-label="${esc(title)}"${multi ? ' aria-multiselectable="true"' : ''}></div><div class="mright"><button class="mback" data-m="back">← กลับไปที่รายการ</button><div class="mtray"></div><div class="mdetail"></div></div></div>
@@ -911,7 +914,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     const el = $('.mlist', m); const top = el.scrollTop;
     const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
       && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel, fmode));
-    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${cards ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
+    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${grid ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
     el.scrollTop = top; roam();
   };
   const drawRight = () => {
@@ -927,6 +930,11 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     if (b?.dataset.m === 'back') { const was = focus; focus = null; mark(); drawRight(); rows().find((x) => x.dataset.id === was)?.focus(); return; }
     const g = ev.target.closest('.gchip');
     if (g) { grp = g.dataset.g; m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', x === g)); drawList(); return; }
+    if (b?.dataset.m === 'view') {
+      grid = viewMode(b.dataset.v) === 'cards'; $('.mbox', m).classList.toggle('cards', grid);
+      m.querySelectorAll('[data-m="view"]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      drawList(); const on = rows().find((x) => x.dataset.id === focus); on?.scrollIntoView({ block: 'nearest' }); return;
+    }
     if (b?.dataset.m === 'ftoggle') { fopen = !fopen; drawFilters(); return; }
     if (b?.dataset.m === 'pill') {
       const f = (fsel[b.dataset.f] = fsel[b.dataset.f] || {}); const v = nextState(f[b.dataset.v] || 0);
