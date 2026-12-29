@@ -36,7 +36,11 @@ export function start(database) {
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
   window.addEventListener('storage', otherTab);
-  render();
+  try { render(); } catch (e) { // this one cannot be shown: keep it in the list and open the first page instead
+    if (RB || atHome) throw e;
+    console.error(e); Drafts.open(''); st = migrate(R.newCharacter()); atHome = true; render();
+    alert('เปิดตัวละครที่ทำค้างไว้ไม่ได้ ข้อมูลอาจเสียหาย เลือกตัวอื่นหรือสร้างใหม่ได้จากหน้าแรก');
+  }
   T.whoami().then(() => { showWho(); if (tab === 'export') render(); });
 }
 // The same character open in two tabs: this one takes over what the other saved, so an old copy never overwrites newer work
@@ -49,9 +53,31 @@ function otherTab(ev) {
   } else if (atHome) render(); // the list on the first page
 }
 const showWho = () => { const w = $('#who'); if (w) w.innerHTML = T.headHtml(); };
+// A damaged file or draft must not stop the page: whatever has the wrong shape goes back to the empty value of a new character
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const kind = (v) => (Array.isArray(v) ? 'list' : v === null ? 'null' : typeof v);
+const LEVEL_LISTS = ['skills', 'subSkills', 'subDupSkills', 'subExpertise', 'expertise', 'mastery'], LEVEL_MAPS = ['spells', 'options', 'asi', 'fc', 'fsChoices', 'fightingStyle'];
+function tidy(n, o) {
+  const fit = (want, have) => { for (const [k, v] of Object.entries(want)) { if (v === null) { if (have[k] !== null && !isObj(have[k])) have[k] = null; } else if (typeof v === 'string' && typeof have[k] === 'number') have[k] = String(have[k]); else if (kind(have[k]) !== kind(v)) have[k] = v; else if (isObj(v)) fit(v, have[k]); } };
+  fit(n, o);
+  for (const k in o.base) if (!Number.isFinite(o.base[k])) o.base[k] = 8;
+  o.languages = o.languages.map((l) => (typeof l === 'string' ? l : ''));
+  for (const k of ['seen', 'shop', 'grants', 'magicItem', 'rebuild']) if (o[k] !== undefined && !(k === 'seen' ? Array.isArray(o[k]) : isObj(o[k]))) delete o[k];
+  if (o.shop?.log !== undefined) o.shop.log = Array.isArray(o.shop.log) ? o.shop.log.filter(isObj) : [];
+  for (const m of [o.prepared, o.tools, o.langs]) for (const k in m) if (Array.isArray(m[k])) m[k] = m[k].filter((x) => typeof x === 'string'); else delete m[k];
+  o.levels = o.levels.filter(isObj);
+  for (const l of o.levels) {
+    if (typeof l.cls !== 'string') l.cls = '';
+    if (l.subclass !== undefined && typeof l.subclass !== 'string') delete l.subclass;
+    for (const k of LEVEL_LISTS) if (l[k] !== undefined) { if (Array.isArray(l[k])) l[k] = l[k].filter((x) => typeof x === 'string'); else delete l[k]; }
+    for (const k of LEVEL_MAPS) if (l[k] !== undefined && !isObj(l[k])) delete l[k];
+    for (const m of [l.spells, l.options]) for (const k in m) if (Array.isArray(m[k])) m[k] = m[k].filter((x) => typeof x === 'string'); else delete m[k];
+  }
+  return o;
+}
 function migrate(o) {
   const n = R.newCharacter();
-  o = { ...n, ...o, details: { ...n.details, ...(o.details || {}) }, prepared: { ...(o.prepared || {}) } };
+  o = tidy(n, { ...n, ...o, details: { ...n.details, ...(isObj(o.details) ? o.details : {}) }, prepared: { ...(isObj(o.prepared) ? o.prepared : {}) } });
   for (const l of o.levels || []) {
     if (l.spells?.prepared?.length) { o.prepared[l.cls] = [...new Set([...(o.prepared[l.cls] || []), ...l.spells.prepared])]; delete l.spells.prepared; }
   }
@@ -73,7 +99,8 @@ function save() {
 // Put another character on screen. The one that was open is already saved in the list.
 function show(id, o) {
   if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
-  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; fixShop(st); save(); render(); window.scrollTo(0, 0);
+  const n = migrate(o); summaryText(db, n, R.derive(db, n), equipFor(db, n, R.derive(db, n))); // a file that cannot be worked out is refused before it is saved
+  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = n; st.mode = 'create'; atHome = false; tab = 'basics'; fixShop(st); save(); render(); window.scrollTo(0, 0);
 }
 // Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
 function importFromHash() {
@@ -1251,7 +1278,7 @@ function onClick(ev) {
   }
   if (a === 'foldLv') { const i = +b.dataset.i; if (fold.has(i)) fold.delete(i); else fold.add(i); render(); return; }
   if (a === 'foldAll') { foldDone(d); render(); return; }
-  if (a === 'openDraft') { const o = Drafts.load(b.dataset.id); if (o) show(b.dataset.id, o); else render(); return; }
+  if (a === 'openDraft') { const o = Drafts.load(b.dataset.id); try { if (o) show(b.dataset.id, o); else render(); } catch (e) { console.error(e); alert('เปิดตัวละครนี้ไม่ได้ ข้อมูลอาจเสียหาย'); } return; }
   if (a === 'delDraft') {
     if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
     const o = Drafts.load(b.dataset.id);
