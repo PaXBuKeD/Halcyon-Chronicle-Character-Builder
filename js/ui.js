@@ -59,8 +59,10 @@ const kind = (v) => (Array.isArray(v) ? 'list' : v === null ? 'null' : typeof v)
 const LEVEL_LISTS = ['skills', 'subSkills', 'subDupSkills', 'subExpertise', 'expertise', 'mastery'], LEVEL_MAPS = ['spells', 'options', 'asi', 'fc', 'fsChoices', 'fightingStyle'];
 function tidy(n, o) {
   const fit = (want, have) => { for (const [k, v] of Object.entries(want)) { if (v === null) { if (have[k] !== null && !isObj(have[k])) have[k] = null; } else if (typeof v === 'string' && typeof have[k] === 'number') have[k] = String(have[k]); else if (kind(have[k]) !== kind(v)) have[k] = v; else if (isObj(v)) fit(v, have[k]); } };
-  fit(n, o);
-  for (const k in o.base) if (!Number.isFinite(o.base[k])) o.base[k] = 8;
+  // Ability scores: Standard Array keeps them as text ('15'), or '' while not chosen yet
+  const own = isObj(o.base) ? o.base : {}, score = (v) => v === '' || (typeof v !== 'object' && typeof v !== 'boolean' && v !== undefined && Number.isFinite(+v));
+  o.base = Object.fromEntries(Object.entries(n.base).map(([k, v]) => [k, score(own[k]) ? own[k] : o.abilityMethod === 'array' ? '' : v]));
+  fit({ ...n, base: {} }, o);
   o.languages = o.languages.map((l) => (typeof l === 'string' ? l : ''));
   for (const k of ['seen', 'shop', 'grants', 'magicItem', 'rebuild']) if (o[k] !== undefined && !(k === 'seen' ? Array.isArray(o[k]) : isObj(o[k]))) delete o[k];
   if (o.shop?.log !== undefined) o.shop.log = Array.isArray(o.shop.log) ? o.shop.log.filter(isObj) : [];
@@ -1343,7 +1345,7 @@ function onClick(ev) {
   if (a === 'tallyCopy') { Promise.resolve(navigator.clipboard?.writeText(`${T.tally.done.link}\n\n${$('#summary')?.value || ''}`)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'คัดลอกไม่ได้ ใช้ลิงก์และสรุปด้านล่าง'; }); return; }
   if (a === 'tallyFill') { tallyFill($('#tallylink')?.value.trim() || ''); return; }
   if (a === 'copySummary') {
-    const fallback = () => { const t = $('#summary'); t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
+    const fallback = () => { const t = $('#summary'); if (!t) return; t.focus(); t.select(); b.textContent = 'คัดลอกอัตโนมัติไม่ได้: กด Ctrl+C ในกล่องข้อความ'; };
     try { Promise.resolve(navigator.clipboard.writeText($('#summary').value)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, fallback); } catch { fallback(); }
   }
   if (a === 'download') {
