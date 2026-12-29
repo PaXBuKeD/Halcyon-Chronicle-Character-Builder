@@ -37,14 +37,26 @@ export async function clearCache() {
   try { const db = await conn; db?.close(); conn = null; await new Promise((res) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = () => res(); }); } catch { }
 }
 
+// A file that drops on a weak connection is asked for again before giving up (a file that is not there is not)
+async function download(url, left = RETRIES) {
+  let gone = false;
+  try {
+    const r = await fetch(encodeURI(url).replace(/#/g, '%23'));
+    if (!r.ok) { gone = r.status === 404 || r.status === 403; throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`); }
+    return await r.json();
+  } catch (e) {
+    if (gone || !left) throw e;
+    await new Promise((z) => setTimeout(z, (RETRIES + 1 - left) * 700));
+    return download(url, left - 1);
+  }
+}
+const RETRIES = 2;
 async function fetchJson(url, onProgress) {
   const hit = CONFIG.noCache ? null : await cacheGet(url);
   if (hit && Date.now() - hit.t < CONFIG.cacheDays * 864e5) { onProgress?.(url, true); return hit.d; }
   let d;
   try {
-    const r = await fetch(encodeURI(url).replace(/#/g, '%23'));
-    if (!r.ok) throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`);
-    d = await r.json();
+    d = await download(url);
   } catch (e) {
     if (hit) { onProgress?.(url, true); return hit.d; } // the source is down or the file moved: the older copy in this browser still works
     throw e;

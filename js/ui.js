@@ -35,8 +35,18 @@ export function start(database) {
   document.body.addEventListener('click', onClick);
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
+  window.addEventListener('storage', otherTab);
   render();
   T.whoami().then(() => { showWho(); if (tab === 'export') render(); });
+}
+// The same character open in two tabs: this one takes over what the other saved, so an old copy never overwrites newer work
+function otherTab(ev) {
+  if (RB ? ev.key !== LS : !Drafts.idOf(ev.key)) return;
+  if (RB || Drafts.idOf(ev.key) === Drafts.current()) {
+    let o = null; try { o = JSON.parse(ev.newValue); } catch { /* not a draft */ }
+    o = RB ? o : o?.st; if (!Array.isArray(o?.levels)) { if (!RB && !ev.newValue) { Drafts.open(''); st = R.newCharacter(); st.mode = 'create'; atHome = true; render(); } return; }
+    st = migrate(o); render();
+  } else if (atHome) render(); // the list on the first page
 }
 const showWho = () => { const w = $('#who'); if (w) w.innerHTML = T.headHtml(); };
 function migrate(o) {
@@ -397,7 +407,7 @@ function species(d) {
     html += profUI(d, (x) => x.owner === 'species');
   }
   html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา คือภาษาประจำเผ่า 1 (ดูหน้าเผ่าใน C02) และภาษามาตรฐาน 1 ภาษาหายากเลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (ดู C07)</p>
-    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l).map((l) => [l, langLabel(l)]), st.languages[i])).join(' ')}
+    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l).map((l) => [l, langLabel(l)]), st.languages[i], '— เลือก —', `aria-label="ภาษาที่ ${i + 1}"`)).join(' ')}
     ${d.extraLanguages.length ? `<p>ภาษาที่ได้เพิ่มจาก Class / Background / Feat / Subclass: ${d.extraLanguages.map((x) => `<b>${esc(x.name)}</b> <span class="muted">(${esc(x.from)})</span>`).join(', ')}</p>` : ''}</section>`;
   return html;
 }
@@ -764,7 +774,7 @@ function equipment(d) {
     if (!opts) return `<p class="muted">${title}: ไม่มีข้อมูล</p>`;
     return `<h4>${title}</h4>` + Object.entries(opts).map(([k, lines]) => `<label class="radio block"><input type="radio" name="${path}" data-path="${path}" value="${k}" ${(cur || 'A') === k ? 'checked' : ''}> <b>(${k})</b> ${lines.map((l, j) => {
       if (l.kind === 'gold') return money(l.cp).text;
-      if (l.kind === 'type') return (cur || 'A') === k ? `${esc(l.label)} ${sel(`equipment.picks.${prefix}${j}`, itemsOfType(db, l.type).map((it) => it.name), st.equipment.picks[`${prefix}${j}`])}` : esc(l.label);
+      if (l.kind === 'type') return (cur || 'A') === k ? `${esc(l.label)} ${sel(`equipment.picks.${prefix}${j}`, itemsOfType(db, l.type).map((it) => it.name), st.equipment.picks[`${prefix}${j}`], '— เลือก —', `aria-label="${esc(l.label)}"`)}` : esc(l.label);
       return `${l.qty > 1 ? l.qty + ' ' : ''}${esc(l.name)}${star(l.name)}`;
     }).join(', ')}</label>`).join('');
   };
@@ -806,7 +816,8 @@ function exportPanel(d) {
     ${payload.issues21?.length ? `<p class="warn">${payload.issues21.map(esc).join('<br>')}</p>` : ''}
     ${sheetForms()}
     <h3>สรุปสำหรับแนบ Ticket</h3>
-    <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac, speedOf(d)))}</textarea>
+    <textarea id="summary" aria-label="สรุปสำหรับแนบ Ticket" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac, speedOf(d)))}</textarea>
+    ${summaryText(db, st, d, e, wornAc(d).ac, speedOf(d)).length > 2000 ? '<p class="muted">สรุปยาวเกิน 2,000 ตัวอักษร Discord จะส่งเป็นไฟล์แนบให้ ถ้าไม่มี Nitro แบ่งส่งเป็นสองข้อความได้</p>' : ''}
     ${btn('📋 คัดลอกสรุป', 'copySummary')}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
     <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>

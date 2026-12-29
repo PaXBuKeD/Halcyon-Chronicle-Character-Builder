@@ -22,7 +22,9 @@ async function boot() {
     start(db);
   } catch (e) {
     console.error(e);
-    msg.innerHTML = `โหลดข้อมูลไม่สำเร็จ: ${e.message}<br>ลองรีเฟรชหน้า ถ้ายังไม่ได้ แจ้ง DM (ที่ดึงข้อมูลอาจย้ายไปแล้ว แก้ได้ในไฟล์ js/config.js)`;
+    msg.innerHTML = '<b>โหลดข้อมูลไม่สำเร็จ</b> อินเทอร์เน็ตอาจหลุดหรือช้า ตัวละครที่ทำค้างไว้ไม่หาย<br><button id="again" class="primary">ลองใหม่</button><br><small></small>';
+    msg.querySelector('small').textContent = `ถ้าลองหลายครั้งแล้วยังไม่ได้ แจ้ง DM พร้อมข้อความนี้: ${e.message}`;
+    msg.querySelector('#again').onclick = () => location.reload();
   }
 }
 document.querySelector('#refresh').addEventListener('click', async () => {

@@ -13,6 +13,8 @@ export function list() {
 }
 export const load = (id) => read(PRE + id)?.st || null;
 export const current = () => cur;
+/** the id of the draft a localStorage key holds, or '' */
+export const idOf = (k) => (String(k || '').startsWith(PRE) ? k.slice(PRE.length) : '');
 /** '' = a new character that has no place yet (it gets one at the first save) */
 export function open(id) { cur = id; tabStore((s) => s.setItem(CUR, id || 'new')); if (id) { try { localStorage.setItem(LAST, id); } catch { /* full or off */ } } }
 /** false = this browser would not store it */

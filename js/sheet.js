@@ -1,5 +1,5 @@
 // Builds the data the campaign GSheet import script writes into the player's copy.
-import { ABIL, ABIL_FULL, SKILLS, abilitiesBefore, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine, masteryWeapons } from './rules.js';
+import { ABIL, ABIL_FULL, SKILLS, fmt, skillExtra, abilitiesBefore, getRace, campSpecies, classFeaturesAt, subclassFeaturesAt, getSubclass, getFeat, featSpellAbility, isFightingStyleOption, masteryLine, masteryWeapons } from './rules.js';
 import { norm } from './data.js';
 import { entriesToText } from './render.js';
 import { BOXES, wrapLines } from './wrap.js';
@@ -280,6 +280,8 @@ export function summaryText(db, st, d, e, ac = d.ac, speed = d.speed) {
   if (d.level >= 5 && st.start5) L.push(`เริ่มที่ Level 5: +${START5.gp} GP, ${START5.dt} DT`);
   L.push(ABIL.map((a) => `${a.toUpperCase()} ${d.ab[a].total}`).join(' · '));
   if (d.feats.length) L.push(`Feats: ${d.feats.map((f) => sheetFeatName(db, f)).join(', ')}`);
+  const sk = SKILLS.filter((s) => d.skills[s.name]).map((s) => { const x = d.skills[s.name]; return `${s.name} ${fmt(d.ab[s.ab].mod + (x.exp ? 2 : 1) * d.pb + skillExtra(d, s.name))}${x.exp ? ' (Expertise)' : ''}`; });
+  if (sk.length) L.push(`Skills: ${sk.join(', ')}`);
   const langs = uniq(['Common', ...(st.languages || []).filter(Boolean), ...(d.extraLanguages || []).map((x) => x.name)]);
   L.push(`ภาษา: ${langs.join(', ')}`);
   if (d.tools?.length) L.push(`Tools: ${uniq(d.tools.map((x) => x.name)).join(', ')}`);
@@ -287,7 +289,12 @@ export function summaryText(db, st, d, e, ac = d.ac, speed = d.speed) {
   const m = masteryLine(db, d); if (m) L.push(m);
   for (const p of d.subclassProfs || []) L.push(`${p.sub} (${p.cls}) ได้ proficiency: ${p.items.join(', ')}`);
   for (const p of d.multiclassProfs || []) L.push(`Multiclass ${p.cls} ได้ proficiency: ${p.items.join(', ')}`);
-  for (const t of overflowText(spellLayout(db, d).overflow)) L.push(t);
+  const spells = spellLayout(db, d);
+  for (const lv of uniq(spells.placed.map((x) => x.level))) {
+    const at = spells.placed.filter((x) => x.level === lv), names = (f) => at.filter(f).map((x) => x.name).join(', '), book = lv ? names((x) => !x.bubble) : '', ready = names((x) => !lv || x.bubble);
+    L.push(`${lv ? `Spell Level ${lv}` : 'Cantrip'}: ${[ready, book && `ในตำราแต่ยังไม่เตรียม: ${book}`].filter(Boolean).join(' · ')}`);
+  }
+  for (const t of overflowText(spells.overflow)) L.push(t);
   if (e) L.push(...gearSummary(st, e, shopState(db, st, e), d.level >= 5 && st.start5));
   if (d.issues.length) L.push(`ยังไม่ครบ: ${d.issues.join(' / ')}`);
   if (d.warnings?.length) L.push(`DM ตรวจ: ${d.warnings.join(' / ')}`);
