@@ -141,7 +141,8 @@ export function buildSheetPayload(db, st, d, equip) {
       if (it.magic) { items.push(it); continue; }
       const gn = gearSheetName(db, it.name);
       if (gn && !(mi?.replaces === gn) && !armor.includes(gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
-      if (db.campaign.attacks.includes(it.name) && it.qty > 0 && !weapons.includes(it.name)) weapons.push(it.name); // one row each, also when class and background both give one
+      const wn = /^(wooden )?staff$/i.test(it.name) ? 'Quarterstaff' : it.name; // a staff used as a focus is also a Quarterstaff (Player's Handbook 2024)
+      if (db.campaign.attacks.includes(wn) && it.qty > 0 && !weapons.includes(wn)) weapons.push(wn); // one row each, also when class and background both give one
       items.push(it);
     }
     if (mi) {

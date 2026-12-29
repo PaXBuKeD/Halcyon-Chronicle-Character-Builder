@@ -45,30 +45,49 @@ export function findItem(db, ref) {
 export function equipmentOptions(db, startingEquipment) {
   const data = Array.isArray(startingEquipment) ? startingEquipment : startingEquipment?.defaultData;
   if (!data?.length) return null;
-  const opts = {};
+  const opts = {}, text = Array.isArray(startingEquipment) ? '' : JSON.stringify(startingEquipment?.entries || '');
   for (const block of data) {
     for (const [k, list] of Object.entries(block)) {
       const K = k.toUpperCase();
       if (K === '_') continue;
-      opts[K] = (opts[K] || []).concat(list.map((e) => parseLine(db, e)));
+      const lines = list.map((e) => parseLine(db, withNote(e, text)));
+      // the data of Many-Faced Traveler lists the same two Pouches twice, once as plain text
+      opts[K] = (opts[K] || []).concat(lines.filter((l) => !(l.fromText && lines.some((x) => x !== l && x.item === l.item && x.qty === l.qty))));
     }
   }
   return opts;
 }
+// "druidic focus" in the data, "Druidic Focus (Quarterstaff)" in the book's own line: keep the kind the book names
+function withNote(e, text) {
+  if (typeof e !== 'object' || !e.item || e.displayName) return e;
+  const n = e.item.split('|')[0], m = text.match(new RegExp(`\\{@item ${n.replace(/[^\w ]/g, '.')}\\|[^|}]*\\|([^|}]+\\([^)]+\\))\\}`, 'i'));
+  return m && GENERIC[n.toLowerCase()] ? { ...e, displayName: m[1] } : e;
+}
+// an item named in plain text ("Pouches", "map case"), found by its singular
+const TEXT_ITEM = { mapcase: 'Map or Scroll Case' };
+const byText = (db, n) => { const x = TEXT_ITEM[norm(n)] || n; for (const y of [x, x.replace(/s$/, ''), x.replace(/es$/, '')]) { const it = (db.itemsByName.get(norm(y)) || []).find((i) => i.source === 'XPHB'); if (it) return it; } return null; };
 const caps = (n) => (/[A-Z]/.test(n) ? n : n.replace(/(^|[\s-])[a-z]/g, (x) => x.toUpperCase())); // "holy symbol" → "Holy Symbol"
 // Books that say only "a holy symbol" or "an arcane focus (crystal or wand)": the player picks the real item, so the sheet gets its price and weight
 const GENERIC = { 'holy symbol': 'focusSpellcastingHoly', 'druidic focus': 'focusSpellcastingDruidic', 'arcane focus': 'focusSpellcastingArcane', 'musical instrument': 'instrumentMusical', "artisan's tools": 'toolArtisan', 'gaming set': 'setGaming' };
 function genericLine(db, name, qty) {
   const [, base, note] = /^([^(]+?)\s*(?:\(([^)]*)\))?$/.exec(String(name).trim()) || []; const type = GENERIC[String(base).toLowerCase()];
   if (!type) return null;
-  const only = itemsOfType(db, type).filter((it) => note && note.split(/\s+or\s+|,\s*/i).some((x) => norm(x) === norm(it.name))).map((it) => it.name);
+  const only = itemsOfType(db, type).filter((it) => note && note.split(/\s+or\s+|,\s*/i).some((x) => norm(x) === norm(it.name) || (/^quarterstaff$/i.test(x) && it.name === 'Wooden Staff'))).map((it) => it.name);
   if (only.length === 1) return { kind: 'item', name: only[0], item: findItem(db, only[0]), qty };
   return { kind: 'type', type: only.length ? only.map((n) => `=${n}`).join('|') : type, label: TYPE_LABEL[type], generic: caps(name), qty };
 }
 function parseLine(db, e) {
   if (typeof e === 'string') { const it = findItem(db, e), g = !it && genericLine(db, e.split('|')[0], 1); if (g) return g; return { kind: 'item', name: it?.name || e.split('|')[0], item: it, qty: 1 }; }
   if (e.value !== undefined) return { kind: 'gold', cp: e.value };
-  if (e.special) return { kind: 'special', name: e.special, qty: e.quantity || 1 };
+  if (e.special) {
+    const it = byText(db, e.special); if (it) return { kind: 'item', name: it.name, item: it, qty: e.quantity || 1, fromText: true };
+    return { kind: 'special', name: e.special[0].toUpperCase() + e.special.slice(1), qty: e.quantity || 1 };
+  }
+  // "Oil (3 flasks)" = 3 Oil, "Ink Pen" written on a line that points at Ink = the pen
+  if (e.item && e.displayName) {
+    const many = /^(.+?) \((\d+) [a-z' ]+\)$/i.exec(e.displayName), it = byText(db, many ? many[1] : e.displayName);
+    if (it && (many || it.name !== findItem(db, e.item)?.name)) return { kind: 'item', name: it.name, item: it, qty: many ? Math.max(+many[2], e.quantity || 1) : e.quantity || 1 };
+  }
   if (e.equipmentType) return { kind: 'type', type: e.equipmentType, label: e.displayName || TYPE_LABEL[e.equipmentType] || e.equipmentType, qty: e.quantity || 1 };
   if (e.equipmentTypes?.length) return { kind: 'type', type: e.equipmentTypes.join('|'), label: e.displayName || e.equipmentTypes.map((x) => TYPE_LABEL[x] || x).join(' หรือ '), qty: e.quantity || 1 };
   if (e.item) { const it = findItem(db, e.item), g = !it && genericLine(db, e.displayName || e.item.split('|')[0], e.quantity || 1); if (g) return g; return { kind: 'item', name: e.displayName || it?.name || caps(e.item.split('|')[0]), baseName: it?.name, item: it, qty: e.quantity || 1 }; }
