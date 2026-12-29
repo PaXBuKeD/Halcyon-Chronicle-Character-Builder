@@ -48,7 +48,7 @@ export function changesOf(p) {
   for (const [tab, cells] of Object.entries(p.cells)) for (const [a, v] of Object.entries(cells || {})) {
     if (v === undefined || v === null || v === '' || (tab === 'v2.1' && a === 'AQ4')) continue;
     const feat = tab === 'v2.1' && /^(C|P|AC)(59|6\d|7\d|8[0-4])$/.test(a); const style = p.styles?.[tab]?.[a]; const note = p.notes?.[tab]?.[a];
-    out.push({ cell: `${tab}!${a}`, from: null, to: typeof v === 'number' ? v : typeof v === 'boolean' ? +v : String(v), ...(note ? { note: String(note).slice(0, 20000) } : {}), ...(style === 'always' ? { fill: 'grey' } : {}), ...(feat ? { head: style === 'header' } : {}) });
+    out.push({ cell: `${tab}!${a}`, from: null, to: typeof v === 'number' ? v : typeof v === 'boolean' ? +v : String(v).slice(0, 500), ...(note ? { note: String(note).slice(0, 20000) } : {}), ...(style === 'always' ? { fill: 'grey' } : {}), ...(feat ? { head: style === 'header' } : {}) });
   }
   return out;
 }

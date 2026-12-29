@@ -13,7 +13,7 @@ import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, l
 import { build21Payload } from './sheet21.js';
 import * as T from './tallysheet.js';
 import * as Drafts from './drafts.js';
-import { summaryText, classString, sheetFeatName, overflowText, decodeImport } from './sheet.js';
+import { summaryText, classString, sheetFeatName, overflowText, decodeImport, picProblem } from './sheet.js';
 import { BOXES, wrapLines } from './wrap.js';
 
 // ?rebuild=<id>: the new version of a character that already has a sheet. Opened from Halcyon Desk, which left the starting state under its own key
@@ -35,6 +35,7 @@ export function start(database) {
   document.body.addEventListener('click', onClick);
   document.body.addEventListener('change', onChange);
   document.body.addEventListener('input', onInput);
+  document.body.addEventListener('error', (ev) => { const i = ev.target; if (i.matches?.('img.preview')) { i.hidden = true; i.nextElementSibling.hidden = false; } }, true);
   window.addEventListener('storage', otherTab);
   try { render(); } catch (e) { // this one cannot be shown: keep it in the list and open the first page instead
     if (RB || atHome) throw e;
@@ -386,8 +387,8 @@ function basics(d) {
   const cost = R.ABIL.reduce((a, k) => a + (R.POINT_BUY_COST[st.base[k]] ?? 0), 0);
   return `
   <section><h2>ข้อมูลตัวละคร</h2>
-    <label>ชื่อตัวละคร <input data-path="name" value="${esc(st.name)}"></label>
-    <label>ชื่อผู้เล่น <input data-path="player" value="${esc(st.player)}"></label>
+    <label>ชื่อตัวละคร <input data-path="name" maxlength="100" value="${esc(st.name)}"></label>
+    <label>ชื่อผู้เล่น <input data-path="player" maxlength="100" value="${esc(st.player)}"></label>
     ${RB ? '' : `<p class="muted">เริ่มที่ Level 1 หรือ Level 5 ก็ได้ (ดู <a href="${CONFIG.links.r01}" target="_blank">R01</a>) สลับได้ในหน้า Class และ Level</p>`}
   </section>
   <section><h2>Ability Score</h2>
@@ -752,7 +753,7 @@ function detailsPanel() {
       <textarea data-path="details.${k}" data-box="${k}" rows="${Math.min(box.lines + 1, 8)}">${esc(D[k] || '')}</textarea></label>
       <div class="sheetbox" style="width:${box.px * 1.6}px" id="pv-${k}" title="ตัวอย่างตามขนาดกล่องใน Sheet">${previewLines(ln, box)}</div></div>`;
   };
-  const inp = (k, label) => `<label>${label} <input data-path="details.${k}" value="${esc(D[k] || '')}"></label>`;
+  const inp = (k, label) => `<label>${label} <input data-path="details.${k}" maxlength="100" value="${esc(D[k] || '')}"></label>`;
   return `<section><h2>บุคลิก</h2>
     <label>Alignment ${sel('details.alignment', ALIGN, D.alignment)}</label>
     <p class="muted">กล่องข้อความล็อกขนาดตามกล่องใน Sheet ข้อความจะตัดบรรทัดให้อัตโนมัติ (ดูตัวอย่างใต้กล่อง) พิมพ์เกินจำนวนบรรทัดของ Sheet ไม่ได้ กด Enter เพื่อขึ้นบรรทัดใหม่เองได้</p>
@@ -761,8 +762,16 @@ function detailsPanel() {
     <section><h2>รูปลักษณ์</h2><div class="row">${inp('age', 'Age')}${inp('height', 'Height')}${inp('weight', 'Weight')}${inp('size', 'Size')}${inp('gender', 'Gender')}${inp('eyes', 'Eyes')}${inp('hair', 'Hair')}${inp('skin', 'Skin')}</div>
     <p class="muted">บรรยายรูปลักษณ์ได้อิสระ แต่ไม่ได้ให้ความสามารถใหม่ (ดูหัวข้อกฎกับการบรรยายใน R01)</p>
     <label class="block">ลิงก์ภาพตัวละคร <span class="muted">(251×335 ขึ้นไป ต้องเป็นลิงก์ไฟล์ภาพตรง เช่น .png .jpg ใช้ทั้งใน Sheet และการ์ดของ Tally ที่หัวโพสต์ แนะนำ Imgur/ImgBB)</span><input class="wide" data-path="details.appearanceUrl" value="${esc(D.appearanceUrl || '')}"></label>
-    ${D.appearanceUrl ? `<img class="preview" src="${esc(D.appearanceUrl)}" alt="">` : ''}
-    <label class="block">ลิงก์ภาพสัญลักษณ์ <span class="muted">(188×188 ขึ้นไป ไม่ใส่ก็ได้)</span><input class="wide" data-path="details.symbolUrl" value="${esc(D.symbolUrl || '')}"></label></section>`;
+    ${picBox(D.appearanceUrl)}
+    <label class="block">ลิงก์ภาพสัญลักษณ์ <span class="muted">(188×188 ขึ้นไป ไม่ใส่ก็ได้)</span><input class="wide" data-path="details.symbolUrl" value="${esc(D.symbolUrl || '')}"></label>
+    ${picBox(D.symbolUrl)}</section>`;
+}
+// the picture behind a pasted link, or why the sheet cannot use it
+function picBox(url) {
+  if (!url) return '';
+  const bad = picProblem(url);
+  if (bad) return `<p class="warn" role="alert">${bad} ภาพนี้จะไม่ลง Sheet</p>`;
+  return `<img class="preview" src="${esc(url)}" alt=""><p class="warn" role="alert" hidden>เปิดภาพจากลิงก์นี้ไม่ได้ ตรวจว่าเป็นลิงก์ของไฟล์ภาพ ไม่ใช่ลิงก์หน้าเว็บที่มีภาพ</p>`;
 }
 
 function previewLines(ln, box) {
