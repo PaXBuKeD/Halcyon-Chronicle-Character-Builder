@@ -153,7 +153,7 @@ const star = (name) => (R08().includes(norm(name)) ? `<a class="r08" href="${CON
 const book = (src) => `<span class="book" title="${esc(db.campaign.bookNames[src] || src)}">${esc(db.campaign.sourceAbbr[src] || src)}</span>`;
 const details = (title, html, open = false) => `<details ${open ? 'open' : ''}><summary>${title}</summary><div class="entries">${html}</div></details>`;
 const sel = (path, options, value, placeholder = '— เลือก —', attrs = '') =>
-  `<select data-path="${path}" ${attrs}><option value="">${placeholder}</option>${options.map((o) => {
+  `<select data-path="${path}" ${attrs || (/^levels\.\d+\.cls$/.test(path) ? `aria-label="Class ของ Level ${+path.split('.')[1] + 1}"` : '')}><option value="">${placeholder}</option>${options.map((o) => {
     const [v, l] = Array.isArray(o) ? o : [o, o];
     return `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
   }).join('')}</select>`;
@@ -963,7 +963,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     const el = $('.mlist', m); const top = el.scrollTop;
     const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
       && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel, fmode));
-    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${grid ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
+    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${grid ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" aria-hidden="true" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
     el.scrollTop = top; roam();
   };
   const drawRight = () => {
@@ -1356,8 +1356,8 @@ function onClick(ev) {
   if (a === 'removeLevel') { if (confirm('ลบ Level สุดท้าย และตัวเลือกของ Level นั้น?')) update((s) => { s.levels.pop(); }); }
   if (a === 'tallyLogin') { save(); T.login(); return; }
   if (a === 'tallyLogout') { T.logout(); showWho(); render(); return; }
-  if (a === 'tallyBot') { Promise.resolve(navigator.clipboard?.writeText(T.tally.bot)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'ลากเลือกแล้วคัดลอกเอง'; }); return; }
-  if (a === 'tallyCopy') { Promise.resolve(navigator.clipboard?.writeText(`${T.tally.done.link}\n\n${$('#summary')?.value || ''}`)).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'คัดลอกไม่ได้ ใช้ลิงก์และสรุปด้านล่าง'; }); return; }
+  if (a === 'tallyBot') { (navigator.clipboard ? navigator.clipboard.writeText(T.tally.bot) : Promise.reject()).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'ลากเลือกแล้วคัดลอกเอง'; }); return; }
+  if (a === 'tallyCopy') { (navigator.clipboard ? navigator.clipboard.writeText(`${T.tally.done.link}\n\n${$('#summary')?.value || ''}`) : Promise.reject()).then(() => { b.textContent = '✔ คัดลอกแล้ว'; }, () => { b.textContent = 'คัดลอกไม่ได้ ใช้ลิงก์และสรุปด้านล่าง'; }); return; }
   if (a === 'tallyFill') { tallyFill($('#tallylink')?.value.trim() || ''); return; }
   if (a === 'copySummary') copyBox(b, '#summary');
   if (a === 'download') {
