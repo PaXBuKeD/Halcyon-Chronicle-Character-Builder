@@ -959,9 +959,11 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   // one row takes Tab; the arrow keys move between rows
   const roam = () => { const r = rows(), at = r.find((x) => x.dataset.id === focus) || r[0]; r.forEach((x) => { x.tabIndex = x === at ? 0 : -1; }); };
   const mark = () => { rows().forEach((x) => { const on = chosen.includes(x.dataset.id); x.classList.toggle('on', on); x.classList.toggle('focus', x.dataset.id === focus); x.setAttribute('aria-selected', on); const c = x.querySelector('input'); if (c) c.checked = on; }); roam(); };
+  // search: letters and digits only, so "magic initiate w" finds "Magic Initiate (Wizard)"; words in Thai are compared as typed
+  const found = (i) => { const t = `${i.label} ${i.sub || ''} ${cards?.alt?.(i.id) || ''}`, w = q.trim().toLowerCase(); return /[^\x00-\x7f]|\+\d/.test(w) ? t.toLowerCase().includes(w) : norm(w) ? norm(t).includes(norm(w)) : t.includes(w); };
   const drawList = () => {
     const el = $('.mlist', m); const top = el.scrollTop;
-    const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
+    const list = items.filter((i) => (!q.trim() || found(i))
       && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel, fmode));
     el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${grid ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" aria-hidden="true" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
     el.scrollTop = top; roam();
@@ -1038,7 +1040,10 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
 }
 
 // Species and Background are picked from cards with the campaign's own pictures (Notion)
-const cardsOf = (kind) => ({ ready: loadLore(kind), pic: (id) => picturesOf(loreOf(kind, kind === 'species' ? R.campSpecies(db, id) : R.campBackground(db, id)))[0] || '' });
+const cardsOf = (kind) => {
+  const lore = (id) => loreOf(kind, kind === 'species' ? R.campSpecies(db, id) : R.campBackground(db, id));
+  return { ready: loadLore(kind), pic: (id) => picturesOf(lore(id))[0] || '', alt: (id) => lore(id)?.props?.['ชื่อ'] || '' }; // alt: the name in Thai, for the search box
+};
 
 // Prerequisite line for picker details: readable text, what fails, what the DM must check
 function prereqHtml(pre, why) {
