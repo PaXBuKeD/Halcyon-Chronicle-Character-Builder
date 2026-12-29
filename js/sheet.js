@@ -140,8 +140,8 @@ export function buildSheetPayload(db, st, d, equip) {
     for (const it of shop.items) {
       if (it.magic) { items.push(it); continue; }
       const gn = gearSheetName(db, it.name);
-      if (gn && !(mi?.replaces === gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
-      if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
+      if (gn && !(mi?.replaces === gn) && !armor.includes(gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
+      if (db.campaign.attacks.includes(it.name) && it.qty > 0 && !weapons.includes(it.name)) weapons.push(it.name); // one row each, also when class and background both give one
       items.push(it);
     }
     if (mi) {
@@ -159,6 +159,7 @@ export function buildSheetPayload(db, st, d, equip) {
     if (fist && !weapons.some((n) => /^unarmed strike/i.test(n))) own.push('Unarmed Strike');
     if (own.length) weapons.splice(Math.max(0, Math.min(weapons.length, 5 - own.length)), 0, ...own);
     weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; if (!notes[`R${32 + i}`]) { const t = itemNote(db, n); if (t) notes[`R${32 + i}`] = t; } });
+    weapons.slice(5, 16).forEach((n, i) => { add[`B${3 + i}`] = n; const t = itemNote(db, n); if (t) addNotes[`B${3 + i}`] = t; }); // the rest: the attack list of the Additional tab
     writeInventory(db, { ...shop, items }, inv, invNotes);
   }
   // Level 5 start: the sheet has no Downtime cell, so the 40 DT goes into a note on the GP cell
