@@ -1531,7 +1531,9 @@ export function checkPrereq(db, st, d, prerequisite, ctx = {}) {
         const alts2 = [].concat(v);
         return { text: alts2.map((o) => Object.entries(o).map(([a, n]) => `${ABIL_SHORT[a] || a} ${n}`).join(' และ ')).join(' หรือ '), ok: alts2.some((o) => Object.entries(o).every(([a, n]) => (ab[a]?.total || 0) >= n)) };
       }
-      case 'feat': return { text: 'Feat ' + v.map((x) => title(String(x).split('|')[2] || String(x).split('|')[0])).join(' หรือ '), ok: v.some((x) => { const nm = norm(String(x).split('|')[0].split(';')[0].replace(/\(.*\)/, '')); return otherFeats.some((f) => norm(f.name) === nm); }) };
+      case 'feat': return { text: 'Feat ' + v.map((x) => title(String(x).split('|')[2] || String(x).split('|')[0])).join(' หรือ '), ok: v.some((x) => { const nm = norm(String(x).split('|')[0].split(';')[0].replace(/\(.*\)/, ''));
+        const form = norm(/\(([^)]+)\)/.exec(String(x))?.[1] || ''), picked = (f) => [].concat(f.choices?.x?.version || []).filter(Boolean); // Strike of the Giants (Fire Strike): that form only, once one is chosen
+        return otherFeats.some((f) => norm(f.name) === nm && (!form || !picked(f).length || picked(f).some((v) => norm(v) === form))); }) };
       case 'race': {
         // "a Small race" (Squat Nimbleness): the species' size, or the size picked when it may be Small or Medium
         const sizes = st.species?.size ? [st.species.size] : d.race?.size || [];

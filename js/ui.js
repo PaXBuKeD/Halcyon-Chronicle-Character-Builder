@@ -1,7 +1,7 @@
 // Builder screens. State lives in localStorage; every change re-renders from it.
 import { CONFIG } from './config.js';
 import { norm, key, spellFilter } from './data.js';
-import { renderEntries, renderTags, esc } from './render.js';
+import { renderEntries, renderTags, tagsToText, esc } from './render.js';
 import * as R from './rules.js';
 import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as equipFor } from './equip.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
@@ -1039,11 +1039,17 @@ function prereqHtml(pre, why) {
   if (pre?.unknown?.length) h += `<p class="muted">DM ตรวจ: ${esc(pre.unknown.join(' · '))}</p>`;
   return h;
 }
+// Replicate Magic Item: a plan has no text of its own, so show the item it makes
+function planText(id, name) {
+  if (!/^Plan: /.test(id)) return '';
+  const t = itemNote(db, name) || itemNote(db, name.replace(/^(.*) (\+\d)$/, '$2 $1'));
+  return t ? `<pre class="stat">${esc(t)}</pre>` : '<p class="muted">รายการนี้ไม่มีคำอธิบายในเว็บ ดูรายละเอียดในหนังสือ</p>';
+}
 function spellDetail(s) {
   if (!s) return '';
   const time = (s.time || []).map((t) => `${t.number} ${t.unit}`).join(', ');
   const range = s.range?.distance ? `${s.range.distance.amount || ''} ${s.range.distance.type}` : s.range?.type || '';
-  const comp = Object.entries(s.components || {}).map(([k, v]) => (k === 'm' ? `M (${typeof v === 'object' ? v.text : v})` : k.toUpperCase())).join(', ');
+  const comp = Object.entries(s.components || {}).map(([k, v]) => (k === 'm' ? `M (${tagsToText(typeof v === 'object' ? v.text : v)})` : k.toUpperCase())).join(', ');
   const dur = (s.duration || []).map((x) => x.type === 'timed' ? `${x.concentration ? 'Concentration, ' : ''}${x.duration.amount} ${x.duration.type}` : x.type).join(', ');
   return `<h3>${esc(s.name)}${star(s.name)} ${book(s.source)}</h3><p class="muted">${s.level ? 'Level ' + s.level : 'Cantrip'} · ${SCHOOL[s.school] || s.school}</p>
     <p><b>Casting Time:</b> ${esc(time)} · <b>Range:</b> ${esc(range)}<br><b>Components:</b> ${esc(comp)} · <b>Duration:</b> ${esc(dur)}</p>
@@ -1176,7 +1182,7 @@ function onClick(ev) {
         return { id: o.sheet, label: o.name, sub: `${o.source ? db.campaign.sourceAbbr[o.source] || o.source : ''}${pre?.text ? ' · ' + esc(pre.text) : ''}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && !mine.includes(o.sheet), of, pre, why,
           f: { หนังสือ: o.source ? db.campaign.sourceAbbr[o.source] || o.source : 'ไม่มีข้อมูล', 'มีเงื่อนไข': of?.prerequisite ? 'มี' : 'ไม่มี', เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
-      detail: (it) => `<h3>${esc(it.label)}</h3>${prereqHtml(it.pre, it.why)}${renderEntries(it.of?.entries || [])}`,
+      detail: (it) => `<h3>${esc(it.label)}</h3>${prereqHtml(it.pre, it.why)}${it.of?.entries ? renderEntries(it.of.entries) : planText(it.id, it.label)}`,
       onDone: (ids) => update((s) => { setPath(s, `levels.${i}.options.${name}`, ids); }),
     });
   }
