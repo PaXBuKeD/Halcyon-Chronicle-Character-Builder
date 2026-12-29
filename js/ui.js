@@ -139,6 +139,7 @@ const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infer
 function startRules(d) {
   spellChecks(d);
   if (RB) return;
+  if (!st.name?.trim()) d.issues.push('ชื่อตัวละคร: ยังไม่ได้ตั้ง');
   for (const n of computeEquipment(d).notes) d.issues.push(`อุปกรณ์: ${n}`);
   const worn = wornAc(d), has = (k) => d.armorProf.some((x) => norm(x).startsWith(k));
   const bare = [worn.armor && !has(worn.armor.kind) && worn.armor.name, worn.shield && !has('shield') && 'Shield'].filter(Boolean);
@@ -167,13 +168,14 @@ function toSpot(p) {
   if (to && to !== e && to.tabIndex < 0) to.tabIndex = -1;
   to?.focus({ preventScroll: true });
 }
-function render() {
+// typing: everything but the page being typed on is drawn again
+function render(typing = false) {
   const spot = spotOf(document.activeElement), shut = new Map([...$('#side').querySelectorAll('details')].map((x) => [x.firstElementChild.textContent.split(/[ (]/)[0], x.open]));
-  draw();
+  draw(typing);
   $('#side').querySelectorAll('details').forEach((x) => { const o = shut.get(x.firstElementChild.textContent.split(/[ (]/)[0]); if (o !== undefined) x.open = o; });
   if ($('#modal').hidden) toSpot(spot);
 }
-function draw() {
+function draw(typing) {
   const d = R.derive(db, st); lastD = d; startRules(d);
   $('#side').innerHTML = sidebar(d);
   const m = modeOf();
@@ -191,6 +193,7 @@ function draw() {
   $('#nextbar').innerHTML = `${prev ? `<button data-action="tab" data-tab="${prev[0]}">← ${prev[1]}</button>` : '<span></span>'}
     <span class="left ${left.length ? 'warn' : 'ok'}">${left.length ? `ขั้นนี้ยังเหลือ: ${esc(left[0])}${left.length > 1 ? ` (และอีก ${left.length - 1})` : ''}` : '✓ ขั้นนี้ครบแล้ว'}</span>
     ${next ? `<button class="primary" data-action="tab" data-tab="${next[0]}">ถัดไป: ${next[1]} →</button>` : '<span></span>'}`;
+  if (typing) return;
   const P = { basics, species, background, levels, prepare, equipment, shop: shopPanel, details: detailsPanel, export: exportPanel }[tab];
   $('#panel').innerHTML = P(d);
   hydrateLore($('#panel'));
@@ -233,7 +236,7 @@ const OWNER_TAB = { bg: 'background', Background: 'background', species: 'specie
 function issueTab(t, d) {
   if (/Magic Item|^เงินและ DT|^อุปกรณ์:/.test(t)) return 'equipment';
   if (/เตรียม/.test(t)) return 'prepare';
-  if (/^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
+  if (/^ชื่อตัวละคร|^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
   if (/^Species|^ภาษา|Size|เลือก Species/.test(t)) return 'species';
   if (/^Background|เลือก Background|\(Background\)/.test(t)) return 'background';
   const by = (label) => label && t.startsWith(label + ':');
@@ -315,7 +318,7 @@ function sidebar(d) {
     ${(() => { const a = wornAc(d); return `<div title="${esc(a.note)}"><span>AC</span><b>${a.ac}</b></div>`; })()}
     <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
     ${(() => { const a = R.initiative(d); return `<div title="${esc(['DEX ' + R.fmt(d.ab.dex.mod), ...a.parts.map(([n, v]) => `${n} ${R.fmt(v)}`), ...(a.adv ? ['Advantage'] : [])].join(' · '))}"><span>Init.</span><b>${R.fmt(a.total)}${a.adv ? '<sup title="Advantage">A</sup>' : ''}</b></div>`; })()}
-    ${(() => { const p = armorSlow(d), n = [d.speedNote, p && `${p} −10 (Strength ไม่ถึง)`].filter(Boolean).join(', '); return `<div${n ? ` title="${esc(n)}"` : ''}><span>Speed</span><b>${esc(p ? String(d.speed).replace(/\d+/, (x) => Math.max(0, x - 10)) : String(d.speed))}</b></div>`; })()}
+    ${(() => { const p = armorSlow(d), n = [d.speedNote, p && `${p} −10 (Strength ไม่ถึง)`].filter(Boolean).join(', '); return `<div${n ? ` title="${esc(n)}"` : ''}><span>Speed</span><b>${esc(speedOf(d))}</b></div>`; })()}
   </div>
   <div class="abils">${ab}</div>
   ${todoBox}${files}
@@ -734,6 +737,7 @@ const computeEquipment = (d) => equipFor(db, st, d);
 // the best of that and the unarmored options (Unarmored Defense, natural armor)
 // the name of the worn armor whose Strength requirement the character does not meet (Speed −10, as the sheet works it out)
 const armorSlow = (d) => { const a = wornAc(d).armor; return a?.need > d.ab.str.total ? a.name : ''; };
+const speedOf = (d) => (armorSlow(d) ? String(d.speed).replace(/\d+/, (x) => Math.max(0, x - 10)) : String(d.speed));
 function wornAc(d) {
   let names = [];
   try { const v = sheetPayloadNow().cells['v2.1'] || {}; for (let i = 45; i <= 56; i++) if (v['AC' + i]) names.push(String(v['AC' + i])); } catch { names = []; }
@@ -802,7 +806,7 @@ function exportPanel(d) {
     ${payload.issues21?.length ? `<p class="warn">${payload.issues21.map(esc).join('<br>')}</p>` : ''}
     ${sheetForms()}
     <h3>สรุปสำหรับแนบ Ticket</h3>
-    <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac))}</textarea>
+    <textarea id="summary" readonly rows="14">${esc(summaryText(db, st, d, e, wornAc(d).ac, speedOf(d)))}</textarea>
     ${btn('📋 คัดลอกสรุป', 'copySummary')}
     <h3>💾 ไฟล์ตัวละคร (.json)</h3>
     <p class="muted">ใช้เปิดตัวละครกลับมาในเว็บนี้ หรือนำเข้า Sheet เองถ้า Tally ใช้ไม่ได้ (เช่น ย้ายเครื่อง หรือเก็บไว้กันหาย) ตัวละครที่ทำค้างเก็บในเบราว์เซอร์นี้อัตโนมัติอยู่แล้ว</p>
@@ -1384,6 +1388,6 @@ function onInput(ev) {
   if ((t.tagName === 'INPUT' && t.type === 'text') || t.tagName === 'TEXTAREA') {
     if (!t.dataset.path) return;
     setPath(st, t.dataset.path, t.value); save();
-    const d = R.derive(db, st); $('#side').innerHTML = sidebar(d);
+    render(true);
   }
 }

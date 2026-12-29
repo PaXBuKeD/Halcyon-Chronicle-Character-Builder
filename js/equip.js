@@ -53,13 +53,14 @@ export function equipmentOptions(db, startingEquipment) {
   }
   return opts;
 }
+const caps = (n) => (/[A-Z]/.test(n) ? n : n.replace(/(^|[\s-])[a-z]/g, (x) => x.toUpperCase())); // "holy symbol" → "Holy Symbol"
 function parseLine(db, e) {
   if (typeof e === 'string') { const it = findItem(db, e); return { kind: 'item', name: it?.name || e.split('|')[0], item: it, qty: 1 }; }
   if (e.value !== undefined) return { kind: 'gold', cp: e.value };
   if (e.special) return { kind: 'special', name: e.special, qty: e.quantity || 1 };
   if (e.equipmentType) return { kind: 'type', type: e.equipmentType, label: e.displayName || TYPE_LABEL[e.equipmentType] || e.equipmentType, qty: e.quantity || 1 };
   if (e.equipmentTypes?.length) return { kind: 'type', type: e.equipmentTypes.join('|'), label: e.displayName || e.equipmentTypes.map((x) => TYPE_LABEL[x] || x).join(' หรือ '), qty: e.quantity || 1 };
-  if (e.item) { const it = findItem(db, e.item); return { kind: 'item', name: e.displayName || it?.name || e.item.split('|')[0], baseName: it?.name, item: it, qty: e.quantity || 1 }; }
+  if (e.item) { const it = findItem(db, e.item); return { kind: 'item', name: e.displayName || it?.name || caps(e.item.split('|')[0]), baseName: it?.name, item: it, qty: e.quantity || 1 }; }
   return { kind: 'special', name: JSON.stringify(e) };
 }
 
