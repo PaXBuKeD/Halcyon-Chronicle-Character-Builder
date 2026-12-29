@@ -1369,7 +1369,7 @@ function onClick(ev) {
     // the file holds what the Sheet needs too (menu Halcyon → นำเข้า in the Sheet), and opens back in the web
     const blob = new Blob([JSON.stringify(sheetPayloadNow(), null, 1)], { type: 'application/json' });
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
-    l.href = u; l.download = `${(st.name || '').replace(/[^\w฀-๿ -]/g, '').trim() || 'character'}.json`; l.click(); URL.revokeObjectURL(u);
+    l.href = u; l.download = `${(st.name || '').replace(/[^\w฀-๿ -]/g, '').trim() || 'character'}.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); // Safari still reads it after the click
   }
 }
 
@@ -1441,6 +1441,7 @@ function onInput(ev) {
     const prev0 = getPath(st, t.dataset.path) || '';
     const added = t.value.length > prev0.length ? t.value.slice(t.selectionStart - (t.value.length - prev0.length), t.selectionStart) : '';
     const onlyMarks = /^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]+$/.test(added);
+    const long = added.length > 20 && ln.length > box.lines ? ln.length : 0; // a paste that does not fit
     if (ln.length > box.lines || (t._blocked && onlyMarks)) { // over the sheet box: undo the extra text
       t._blocked = true;
       const prev = prev0;
@@ -1451,7 +1452,8 @@ function onInput(ev) {
     }
     else if (added && !onlyMarks) t._blocked = false;
     setPath(st, t.dataset.path, t.value); save();
-    $(`#cnt-${t.dataset.box}`).textContent = `บรรทัด ${ln.length}/${box.lines}${ln.length >= box.lines ? ' (เต็มแล้ว)' : ''}`;
+    $(`#cnt-${t.dataset.box}`).textContent = `บรรทัด ${ln.length}/${box.lines}${long ? ` · ข้อความที่วางรวมแล้วยาว ${long} บรรทัด เกินกล่อง จึงยังไม่ได้ใส่ ตัดให้สั้นลงแล้ววางใหม่` : ln.length >= box.lines ? ' (เต็มแล้ว)' : ''}`;
+    $(`#cnt-${t.dataset.box}`).classList.toggle('warn', !!long);
     $(`#pv-${t.dataset.box}`).innerHTML = previewLines(ln, box);
     return;
   }
