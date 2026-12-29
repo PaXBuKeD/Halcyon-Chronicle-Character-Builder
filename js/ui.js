@@ -7,7 +7,7 @@ import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
-import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, priceText, itemNote } from './shop.js';
+import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, shopSummary, crafterPrice, repriceLog, priceText, itemNote } from './shop.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { build21Payload } from './sheet21.js';
@@ -63,7 +63,7 @@ function save() {
 // Put another character on screen. The one that was open is already saved in the list.
 function show(id, o) {
   if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
-  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; capSales(st); save(); render(); window.scrollTo(0, 0);
+  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; fixShop(st); save(); render(); window.scrollTo(0, 0);
 }
 // Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
 function importFromHash() {
@@ -73,7 +73,13 @@ function importFromHash() {
   Drafts.open(''); st = migrate(o.state); st.mode = 'create'; atHome = false; tab = 'basics'; save();
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
-function update(fn) { fn(st); capSales(st); save(); render(); }
+function update(fn) { fn(st); fixShop(st); save(); render(); }
+const isCrafter = (d) => (d.feats || []).some((f) => norm(f.name) === 'crafter');
+function fixShop(s) {
+  if (!s.shop?.log?.length) return;
+  try { repriceLog(db, s.shop.log, isCrafter(R.derive(db, s))); } catch { /* prices stay as they are */ }
+  capSales(s);
+}
 // Nothing can be sold more times than the character has it: taking a purchase out, or changing the starting gear, takes the sale back too
 function capSales(s) {
   const log = s.shop?.log; if (!log?.some((l) => l.act === 'sell')) return;
@@ -128,6 +134,7 @@ function spellChecks(d) {
   }
 }
 // Rules for a new character only (R01, C07). They stay out of rules.js because Halcyon Desk uses that file for characters of every Level.
+const langLabel = (l) => (RARE_LANGUAGES.includes(l) ? `${l} (ภาษาหายาก)` : l);
 const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon', 'Old Valdorish', 'Siderean'];
 function startRules(d) {
   spellChecks(d);
@@ -149,7 +156,24 @@ function enterTab(k) {
   if (st.seen && !st.seen.includes(tab)) { st.seen.push(tab); save(); }
   tab = k; if (k === 'levels') foldDone(R.derive(db, st));
 }
+// After a redraw the keyboard stays where it was: the same control, found again by what it is
+const AREAS = ['panel', 'side', 'tabs', 'nextbar'];
+const spotKey = (e) => [e.tagName, e.id, JSON.stringify({ ...e.dataset }), /^(radio|checkbox)$/.test(e.type) ? e.value : '', Object.keys(e.dataset).length || e.id ? '' : e.textContent.slice(0, 30)].join('|');
+function spotOf(e) { const a = e && AREAS.map((id) => $('#' + id)).find((x) => x?.contains(e)); return a && a !== e ? { area: a.id, tag: e.tagName, key: spotKey(e) } : null; }
+function toSpot(p) {
+  if (!p) return;
+  const e = [...$('#' + p.area).querySelectorAll(p.tag)].find((x) => spotKey(x) === p.key);
+  const to = !e ? (p.area === 'panel' ? $('#panel') : $('.step.on')) : e.disabled ? e.parentElement : e; // a button that just ran out (+ at its highest) must not hand the key press to its neighbour
+  if (to && to !== e && to.tabIndex < 0) to.tabIndex = -1;
+  to?.focus({ preventScroll: true });
+}
 function render() {
+  const spot = spotOf(document.activeElement), shut = new Map([...$('#side').querySelectorAll('details')].map((x) => [x.firstElementChild.textContent.split(/[ (]/)[0], x.open]));
+  draw();
+  $('#side').querySelectorAll('details').forEach((x) => { const o = shut.get(x.firstElementChild.textContent.split(/[ (]/)[0]); if (o !== undefined) x.open = o; });
+  if ($('#modal').hidden) toSpot(spot);
+}
+function draw() {
   const d = R.derive(db, st); lastD = d; startRules(d);
   $('#side').innerHTML = sidebar(d);
   const m = modeOf();
@@ -260,9 +284,11 @@ function wildShapeCard(d) {
 function sidebar(d) {
   const ab = R.ABIL.map((a) => `<div class="abil"><b>${R.ABIL_SHORT[a]}</b><span class="big">${d.ab[a].total}</span><span>${R.fmt(d.ab[a].mod)}</span>${d.saves.has(a) ? '<i title="Saving throw proficiency">●</i>' : ''}</div>`).join('');
   const hpRows = d.hp.rows.map((r) => `<tr><td>Lv ${r.charLevel}</td><td>${r.cls} ${r.classLevel}</td><td>${r.die} = ${r.dieVal}</td><td>${R.fmt(r.con)} CON</td><td>${r.bonus ? '+' + r.bonus : ''}</td><td><b>${r.val}</b></td></tr>`).join('');
-  const sk = R.SKILLS.filter((s) => d.skills[s.name] || R.skillExtra(d, s.name)).map((s) => {
-    const x = d.skills[s.name] || {}; const b = d.ab[s.ab].mod + (x.exp ? 2 : x.prof ? 1 : 0) * d.pb + R.skillExtra(d, s.name);
-    return `<li>${s.name} ${R.fmt(b)}${x.exp ? ' <i>(Expertise)</i>' : ''}</li>`;
+  const jack = (d.classLevels.Bard || 0) >= 2 ? Math.floor(d.pb / 2) : 0; // Jack of All Trades
+  const sk = R.SKILLS.map((s) => {
+    const x = d.skills[s.name] || {}, has = x.exp ? 'Expertise' : x.prof ? 'Proficiency' : '';
+    const b = d.ab[s.ab].mod + (x.exp ? 2 : x.prof ? 1 : 0) * d.pb + (has ? 0 : jack) + R.skillExtra(d, s.name);
+    return `<li class="${has ? 'has' : ''}"><span class="dot" aria-hidden="true">${x.exp ? '◆' : x.prof ? '●' : '○'}</span><span>${s.name} <small>${R.ABIL_SHORT[s.ab]}</small>${has ? `<span class="sr"> ${has}</span>` : ''}</span><b>${R.fmt(b)}</b></li>`;
   }).join('');
   const spells = d.spellcasting.map((s) => {
     const parts = [`Cantrip ${s.chosen.cantrips.length}/${s.cantripsMax}`];
@@ -295,7 +321,7 @@ function sidebar(d) {
   ${todoBox}${files}
   ${d.hp.rows.length ? details(`HP ${d.hp.total} มาจากไหน`, `<table class="tbl small">${hpRows}</table><p class="muted">Level 1 ได้ Hit Die เต็ม Level ต่อไปใช้ค่าเฉลี่ย (ตามที่ Sheet คำนวณ)</p>`) : ''}
   ${details('AC', d.acOptions.map((o) => `<div>${esc(o.label)}: <b>${o.ac}</b></div>`).join('') + '<p class="muted">เกราะที่สวมดูในหน้าอุปกรณ์ Sheet จะคิด AC จากเกราะที่เลือกในช่อง Equipped Items</p>')}
-  ${sk ? details(`Skill (${Object.keys(d.skills).length})`, `<ul>${sk}</ul>`) : ''}
+  ${details(`Skill (ถนัด ${Object.keys(d.skills).length})`, `<ul class="skills">${sk}</ul><p class="muted">● Proficiency · ◆ Expertise${jack ? ' · รวม Jack of All Trades แล้ว' : ''}</p>`, true)}
   ${spells ? details('Spell', `<ul>${spells}</ul>${slots ? `<p>Spell Slot: ${slots}</p>` : ''}${d.pact ? `<p>Pact Slot: ${d.pact.count} ช่อง Lv${d.pact.level}</p>` : ''}${always ? `<p><b>Spell จาก Species/Feat/Subclass</b><br>${always}</p>` : ''}`, true) : ''}
   ${d.feats.length ? details(`Feat (${d.feats.length})`, `<ul>${d.feats.map((f) => `<li>${esc(featLabel(f))}${star(f.name)} <span class="muted">(${esc(f.from)})</span></li>`).join('')}</ul>`) : ''}
   ${d.warnings.length ? `<details class="dmcheck"><summary>DM ตรวจ ${d.warnings.length} เรื่อง <span class="muted">(ไม่ต้องแก้ แค่แจ้ง DM)</span></summary><ul>${d.warnings.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : ''}`;
@@ -368,7 +394,7 @@ function species(d) {
     html += profUI(d, (x) => x.owner === 'species');
   }
   html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา คือภาษาประจำเผ่า 1 (ดูหน้าเผ่าใน C02) และภาษามาตรฐาน 1 ภาษาหายากเลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (ดู C07)</p>
-    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l), st.languages[i])).join(' ')}
+    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l).map((l) => [l, langLabel(l)]), st.languages[i])).join(' ')}
     ${d.extraLanguages.length ? `<p>ภาษาที่ได้เพิ่มจาก Class / Background / Feat / Subclass: ${d.extraLanguages.map((x) => `<b>${esc(x.name)}</b> <span class="muted">(${esc(x.from)})</span>`).join(', ')}</p>` : ''}</section>`;
   return html;
 }
@@ -790,6 +816,7 @@ function sheetForms() {
     <ol class="howto"><li><a class="btnlink" href="${esc(CONFIG.links?.sheet21Copy || '#')}" target="_blank">📄 ทำสำเนา Halcyon Chronicle GSheet 2.1</a> <span class="muted">(ได้ Sheet เปล่าเป็นของตัวเอง)</span></li>
     <li>${btn('💾 ดาวน์โหลดไฟล์ตัวละคร (.json)', 'download')}</li>
     <li>ใน Sheet ที่ทำสำเนา กดเมนู <b>Halcyon → นำเข้าไฟล์ตัวละคร (.json)</b> แล้วเลือกไฟล์ <span class="muted">(ครั้งแรก Google จะขออนุญาตให้สคริปต์แก้ Sheet ไฟล์นี้)</span></li>
+    <li>ถ้ารูปตกแต่งใน Sheet ขึ้นเป็น <b>#REF!</b> เปิด Sheet ในคอมพิวเตอร์แล้วกด <b>Allow access</b> ที่แถบด้านบน 1 ครั้ง <span class="muted">(ไม่มีผลกับตัวเลข)</span></li>
     <li>ตั้งแชร์ Sheet เป็น <b>Anyone with the link (Viewer)</b> แล้วคัดลอกลิงก์ Sheet</li>
     <li>ส่งลิงก์ Sheet พร้อมสรุป Ticket ด้านล่างให้ DM</li></ol>
     <p class="muted">ตัวเลข (โบนัส, AC, HP, Spell Slot) Sheet คำนวณเองจากข้อมูลที่กรอก ถ้าไม่ตรงกับเว็บ แจ้ง DM</p></details>`;
@@ -818,13 +845,14 @@ function shopPanel(d) {
   let h = `<section><h2>ร้านค้า</h2>
     <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจากอุปกรณ์และเงินเริ่มต้น (${priceText(S.base.cp)})</span></p>
     <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
+    ${isCrafter(d) ? '<p class="note">Feat <b>Crafter</b>: ของที่ไม่ใช่ Magic Item ลด 20% ให้แล้วอัตโนมัติ (Potion, Spell Scroll และบริการร่าย Spell ไม่ลด) ช่องพิมพ์ของเองให้ใส่ราคาเต็ม</p>' : ''}
     ${S.short ? '<p class="warn">เงินไม่พอ: เอาของออกจากรายการ หรือขายของก่อน</p>' : ''}
     ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}
     <h3>พิมพ์ของเอง</h3><p class="muted">สำหรับของที่ร้านไม่มีในรายการ เช่น Diamond 300 GP สำหรับร่าย Spell ใช้ราคาตามหนังสือหรือราคาที่ DM บอก</p>
     <div class="row"><label>ชื่อของ <input type="text" id="ownName" maxlength="60" placeholder="เช่น Diamond"></label><label>ราคาต่อชิ้น <input type="number" id="ownPrice" min="0" step="any"></label><label>หน่วย <select id="ownUnit"><option value="100">GP</option><option value="10">SP</option><option value="1">CP</option></select></label><label>จำนวน <input type="number" id="ownQty" min="1" value="1"></label><label>น้ำหนัก (lb.) <input type="number" id="ownW" min="0" step="any"></label>${btn('เพิ่ม', 'shopOwn')}</div><p class="warn" id="ownErr" role="alert"></p></section>`;
   // what was bought / sold this time
   h += `<section><h3>รายการซื้อขายรอบนี้</h3>${log.length ? `<table class="tbl"><tr><th></th><th>ของ</th><th>จำนวน</th><th>ราคา</th><th></th></tr>${log.map((x, i) => `<tr><td>${x.act === 'buy' ? 'ซื้อ' : 'ขาย'}</td><td>${esc(x.name)}${x.sub ? ` <span class="muted">${esc(x.sub)}</span>` : ''}</td>
-      <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
+      <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(x.cp * x.qty)}${x.full ? ` <s class="muted">${priceText(x.full * x.qty)}</s>` : ''}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
   // selling
   const owned = S.items.filter((x) => !x.magic && !x.custom).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
   h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
@@ -840,8 +868,9 @@ function shopPanel(d) {
 
 // ---------- picker modal ----------
 // items: {id, label, labelHtml?, sub?, group?, f?: {Facet: value|[values]}, disabled?}
-function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail }) {
-  const m = $('#modal');
+function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail, cards = null }) {
+  const m = $('#modal'), opener = spotOf(document.activeElement);
+  const close = () => { m.hidden = true; m.classList.remove('showdetail'); $('.mlist', m).innerHTML = ''; toSpot(opener); };
   // a pick made before the class or level changed may no longer be on the list
   const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = (innerWidth > 700 && chosen[0]) || null; // phones show one half at a time: start on the list
   let grp = ''; const fsel = {}; let fopen = false;
@@ -854,11 +883,11 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   const facetNames = Object.keys(facetOpts);
   // facets where an item can have several values (Ability Score, Skill, Trait…) start as "must have all"
   const fmode = Object.fromEntries(facetNames.map((n) => [n, items.some((i) => facetVals(i, n).length > 1) ? 'and' : 'or']));
-  m.innerHTML = `<div class="mbox"><div class="mhead"><b>${title}</b><button data-m="close">✕</button></div>
-    <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา...">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}</div>
+  m.innerHTML = `<div class="mbox ${cards ? 'cards' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mhead"><b>${title}</b><button data-m="close" aria-label="ปิด">✕</button></div>
+    <div class="mtools"><div class="mrow"><input id="mq" placeholder="ค้นหา..." aria-label="ค้นหา">${facetNames.length ? '<button class="fbtn" data-m="ftoggle">ตัวกรอง</button>' : ''}</div>
     ${hasGroups ? `<div class="groupchips"><button class="gchip on" data-g="">ทั้งหมด</button>${groups.map((v) => `<button class="gchip" data-g="${esc(v)}">${esc(v)}</button>`).join('')}</div>` : ''}
     ${facetNames.length ? `<div class="fpanel" hidden><div class="fhint muted">กด 1 ครั้ง <span class="pill in">เอา</span> · 2 ครั้ง <span class="pill out">ไม่เอา</span> · 3 ครั้ง ยกเลิก <button class="flink" data-m="fclear">ล้างทั้งหมด</button></div>${facetNames.map((n) => `<div class="fsec"><div class="fname">${esc(n)}<span><button class="fmode" data-m="fmode" data-f="${esc(n)}"></button><button class="flink" data-m="fclr" data-f="${esc(n)}">ล้าง</button></span></div><div class="fpills">${facetOpts[n].map((v) => `<button class="pill" data-m="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}</div>
-    <div class="mbody"><div class="mlist"></div><div class="mright"><button class="mback" data-m="back">← กลับไปที่รายการ</button><div class="mtray"></div><div class="mdetail"></div></div></div>
+    <div class="mbody"><div class="mlist" role="listbox" aria-label="${esc(title)}"${multi ? ' aria-multiselectable="true"' : ''}></div><div class="mright"><button class="mback" data-m="back">← กลับไปที่รายการ</button><div class="mtray"></div><div class="mdetail"></div></div></div>
     <div class="mfoot"></div></div>`;
   m.hidden = false;
   const drawFilters = () => {
@@ -869,12 +898,17 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     const fp = $('.fpanel', m); if (fp) fp.hidden = !fopen;
   };
   const byId = new Map(items.map((i) => [i.id, i]));
+  const picHtml = (id) => { const u = cards?.pic(id); return u ? `<img loading="lazy" decoding="async" src="${esc(u)}" alt="">` : ''; };
+  const rows = () => [...m.querySelectorAll('.mi')];
+  // one row takes Tab; the arrow keys move between rows
+  const roam = () => { const r = rows(), at = r.find((x) => x.dataset.id === focus) || r[0]; r.forEach((x) => { x.tabIndex = x === at ? 0 : -1; }); };
+  const mark = () => { rows().forEach((x) => { const on = chosen.includes(x.dataset.id); x.classList.toggle('on', on); x.classList.toggle('focus', x.dataset.id === focus); x.setAttribute('aria-selected', on); const c = x.querySelector('input'); if (c) c.checked = on; }); roam(); };
   const drawList = () => {
     const el = $('.mlist', m); const top = el.scrollTop;
     const list = items.filter((i) => (!q || norm(i.label + ' ' + (i.sub || '')).includes(norm(q)))
       && (!grp || i.group === grp) && passes((n) => facetVals(i, n), fsel, fmode));
-    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}">${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
-    el.scrollTop = top;
+    el.innerHTML = `<div class="muted mcount">${list.length} รายการ</div>` + (list.map((i) => `<div class="mi ${chosen.includes(i.id) ? 'on' : ''} ${focus === i.id ? 'focus' : ''} ${i.disabled ? 'dis' : ''}" data-id="${esc(i.id)}" role="option" tabindex="-1" aria-selected="${chosen.includes(i.id)}"${i.disabled ? ' aria-disabled="true"' : ''}>${cards ? `<div class="cpic"><i>${esc(i.label[0])}</i>${picHtml(i.id)}</div>` : ''}${multi ? `<input type="checkbox" tabindex="-1" ${chosen.includes(i.id) ? 'checked' : ''} ${i.disabled ? 'disabled' : ''}>` : ''}<span>${i.labelHtml || esc(i.label)}</span><small>${i.sub || ''}</small></div>`).join('') || '<p class="muted">ไม่พบ</p>');
+    el.scrollTop = top; roam();
   };
   const drawRight = () => {
     $('.mtray', m).innerHTML = multi || chosen.length ? `<div class="tray"><b>เลือกแล้ว ${chosen.length}${multi ? '/' + max : ''}</b> ${chosen.map((id) => `<span class="chip x" data-id="${esc(id)}">${esc(byId.get(id)?.label || id)} <button data-m="rm" data-id="${esc(id)}" title="เอาออก">✕</button></span>`).join(' ') || '<span class="muted">ยังไม่ได้เลือก</span>'}</div>` : '';
@@ -885,8 +919,8 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   const qi = $('#mq', m); qi.oninput = () => { q = qi.value; drawList(); };
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-m]');
-    if (b?.dataset.m === 'close') { m.hidden = true; m.classList.remove('showdetail'); return; }
-    if (b?.dataset.m === 'back') { focus = null; drawList(); drawRight(); return; }
+    if (b?.dataset.m === 'close') { close(); return; }
+    if (b?.dataset.m === 'back') { const was = focus; focus = null; mark(); drawRight(); rows().find((x) => x.dataset.id === was)?.focus(); return; }
     const g = ev.target.closest('.gchip');
     if (g) { grp = g.dataset.g; m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', x === g)); drawList(); return; }
     if (b?.dataset.m === 'ftoggle') { fopen = !fopen; drawFilters(); return; }
@@ -898,10 +932,10 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     if (b?.dataset.m === 'fmode') { fmode[b.dataset.f] = fmode[b.dataset.f] === 'and' ? 'or' : 'and'; drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'fclr') { delete fsel[b.dataset.f]; drawFilters(); drawList(); return; }
     if (b?.dataset.m === 'fclear') { Object.keys(fsel).forEach((k) => delete fsel[k]); drawFilters(); drawList(); return; }
-    if (b?.dataset.m === 'rm') { chosen = chosen.filter((x) => x !== b.dataset.id); drawList(); drawRight(); return; }
-    if (b?.dataset.m === 'ok') { m.hidden = true; m.classList.remove('showdetail'); onDone(chosen); return; }
+    if (b?.dataset.m === 'rm') { chosen = chosen.filter((x) => x !== b.dataset.id); mark(); drawRight(); return; }
+    if (b?.dataset.m === 'ok') { close(); onDone(chosen); return; }
     const chip = ev.target.closest('.chip.x');
-    if (chip) { focus = chip.dataset.id; drawList(); drawRight(); return; }
+    if (chip) { focus = chip.dataset.id; mark(); drawRight(); return; }
     const it = ev.target.closest('.mi');
     if (it && !it.classList.contains('dis')) {
       const id = it.dataset.id; focus = id;
@@ -909,12 +943,41 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
         if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
         else if (chosen.length < max) chosen.push(id);
       } else chosen = [id];
-      drawList(); drawRight();
+      mark(); drawRight();
     }
   };
-  m.onkeydown = (ev) => { if (ev.key === 'Escape') { m.hidden = true; m.classList.remove('showdetail'); } };
+  m.onkeydown = (ev) => {
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+    const seen = (x) => x.offsetParent !== null;
+    if (ev.key === 'Tab') { // Tab stays inside the window
+      const f = [...m.querySelectorAll('button, input:not([tabindex="-1"]), select, a[href], summary, [tabindex="0"]')].filter((x) => !x.disabled && seen(x)), i = f.indexOf(document.activeElement);
+      if (f.length && (ev.shiftKey ? i <= 0 : i === f.length - 1)) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); }
+      return;
+    }
+    const r = rows(), at = r.indexOf(ev.target.closest('.mi'));
+    if (ev.target === qi) { if (ev.key === 'ArrowDown' && r.length) { ev.preventDefault(); (r.find((x) => x.tabIndex === 0) || r[0]).focus(); } return; }
+    if (at < 0) return;
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault(); const id = r[at].dataset.id;
+      if (ev.key === 'Enter' && !multi && chosen[0] === id) { $('[data-m="ok"]', m)?.click(); return; } // Enter again takes it
+      r[at].click(); if (seen(r[at])) r[at].focus(); else $('[data-m="ok"]', m)?.focus();
+      return;
+    }
+    const cols = Math.max(1, r.filter((x) => x.offsetTop === r[0].offsetTop).length);
+    const to = { ArrowDown: at + cols, ArrowUp: at - cols, ArrowRight: cols > 1 ? at + 1 : at, ArrowLeft: cols > 1 ? at - 1 : at, Home: 0, End: r.length - 1 }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    if (to < 0) { qi.focus(); return; }
+    const x = r[Math.min(to, r.length - 1)]; r.forEach((y) => { y.tabIndex = y === x ? 0 : -1; }); x.focus();
+  };
+  $('.mlist', m).addEventListener('error', (ev) => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true); // no picture: the letter behind it shows
   drawFilters(); drawList(); drawRight(); qi.focus();
+  // pictures from Notion may arrive after the window opened
+  if (cards) { const box = $('.mbox', m); cards.ready.then(() => { if (!box.isConnected || m.hidden) return; rows().forEach((x) => { const p = $('.cpic', x); if (p && !$('img', p)) p.insertAdjacentHTML('beforeend', picHtml(x.dataset.id)); }); }); }
 }
+
+// Species and Background are picked from cards with the campaign's own pictures (Notion)
+const cardsOf = (kind) => ({ ready: loadLore(kind), pic: (id) => picturesOf(loreOf(kind, kind === 'species' ? R.campSpecies(db, id) : R.campBackground(db, id)))[0] || '' });
 
 // Prerequisite line for picker details: readable text, what fails, what the DM must check
 function prereqHtml(pre, why) {
@@ -964,7 +1027,7 @@ function onClick(ev) {
   if (a === 'tab') { enterTab(b.dataset.tab); render(); window.scrollTo(0, 0); }
   if (a === 'pickSpecies') {
     openPicker({
-      title: 'เลือก Species', selected: st.species.sheet ? [st.species.sheet] : [], items: db.campaign.species.map((s) => {
+      title: 'เลือก Species', cards: cardsOf('species'), selected: st.species.sheet ? [st.species.sheet] : [], items: db.campaign.species.map((s) => {
         const r = db.raceByKey.get(key(s.race, s.source));
         // traits of the version this entry uses (High Elf = the High Elf lineage only); a pick-your-version entry gets all of its versions
         const vers = s.chooseVersion ? R.speciesVersions(db, s).map((v) => v._versionName) : [s.version || ''];
@@ -977,7 +1040,7 @@ function onClick(ev) {
   }
   if (a === 'pickBackground') {
     openPicker({
-      title: 'เลือก Background', selected: st.background.sheet ? [st.background.sheet] : [], items: db.campaign.backgrounds.map((b) => {
+      title: 'เลือก Background', cards: cardsOf('background'), selected: st.background.sheet ? [st.background.sheet] : [], items: db.campaign.backgrounds.map((b) => {
         const bg = db.bgByKey.get(key(b.name, b.source));
         const ab = R.bgAbilities(bg).map((a) => R.ABIL_SHORT[a]);
         // a background whose fixed feat needs another species (Changeling Traveler) cannot be picked
@@ -1129,7 +1192,7 @@ function onClick(ev) {
       title: `${tool ? 'เลือก Tool' : 'เลือกภาษา'} (${c.label})`, multi: true, max: c.count, selected: c.picked,
       items: c.options.map((n) => {
         const why = taken.has(n) && !c.picked.includes(n) ? `มีแล้ว: ${taken.get(n)}` : '';
-        return { id: n, label: n, sub: [tool && typeOf(n), why && `<span class="warn">${esc(why)}</span>`].filter(Boolean).join(' · '), disabled: !!why, why, f: tool ? { ประเภท: typeOf(n) } : undefined };
+        return { id: n, label: n, sub: [tool && typeOf(n), !tool && RARE_LANGUAGES.includes(n) && 'ภาษาหายาก', why && `<span class="warn">${esc(why)}</span>`].filter(Boolean).join(' · '), disabled: !!why, why, f: tool ? { ประเภท: typeOf(n) } : { ประเภท: RARE_LANGUAGES.includes(n) ? 'ภาษาหายาก' : 'ภาษามาตรฐานและภาษาเผ่า' } };
       }),
       detail: (it) => `<h3>${esc(it.label)}</h3>${it.why ? `<p class="warn">${esc(it.why)}</p>` : ''}<p class="muted">${esc(c.what)}</p>`,
       onDone: (ids) => update((s) => { const k = tool ? 'tools' : 'langs'; s[k] = s[k] || {}; s[k][c.id] = ids; }),
@@ -1188,11 +1251,11 @@ function onClick(ev) {
     return;
   }
   if (a === 'shopBuy') {
-    const S = shopState(db, st, computeEquipment(lastD));
+    const S = shopState(db, st, computeEquipment(lastD)), off = isCrafter(d), price = (x) => { const cp = crafterPrice(db, x, off); return `${priceText(cp)}${cp !== x.cp ? ` <s>${priceText(x.cp)}</s>` : ''}`; };
     openPicker({
       title: `ซื้อของ (เงิน ${S.money.text})`, multi: true, max: 50, selected: [],
-      items: catalog(db).map((x) => ({ id: x.id, label: x.name, group: x.cat, sub: `${priceText(x.cp)}${x.sub ? ' · ' + esc(x.sub) : ''}`, x, f: x.spell ? { 'Spell Level': x.spell.level ? String(x.spell.level) : 'Cantrip' } : {} })),
-      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>${priceText(it.x.cp)}</b>${it.x.sub ? ` · ${esc(it.x.sub)}` : ''}</p><pre class="stat">${esc(it.x.service ? 'Spellcasting Service: วัด ศาลเจ้า คลินิก หรือจอมเวทรับจ้างร่ายให้ ต้องไปถึงเมืองนั้นเอง (R04)' : itemNote(db, it.x.name, it.x.src) || '')}</pre>`,
+      items: catalog(db).map((x) => ({ id: x.id, label: x.name, group: x.cat, sub: `${price(x)}${x.sub ? ' · ' + esc(x.sub) : ''}`, x, f: x.spell ? { 'Spell Level': x.spell.level ? String(x.spell.level) : 'Cantrip' } : {} })),
+      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>${price(it.x)}</b>${it.x.sub ? ` · ${esc(it.x.sub)}` : ''}</p><pre class="stat">${esc(it.x.service ? 'Spellcasting Service: วัด ศาลเจ้า คลินิก หรือจอมเวทรับจ้างร่ายให้ ต้องไปถึงเมืองนั้นเอง (R04)' : itemNote(db, it.x.name, it.x.src) || '')}</pre>`,
       onDone: (ids) => update((s) => {
         s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || [];
         for (const id of ids) {
