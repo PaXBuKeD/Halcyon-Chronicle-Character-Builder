@@ -11,6 +11,7 @@ const TYPE_LABEL = {
 const typeOf = (it) => String(it.type || '').split('|')[0];
 
 export function itemsOfType(db, t) {
+  if (String(t).includes('|')) return [...new Set(t.split('|').flatMap((x) => itemsOfType(db, x)))]; // the player picks from several kinds (Monk: a tool or an instrument)
   const base = db.items.filter((i) => ['XPHB'].includes(i.source));
   switch (t) {
     case 'weaponSimple': return base.filter((i) => i.weaponCategory === 'simple');
@@ -57,6 +58,7 @@ function parseLine(db, e) {
   if (e.value !== undefined) return { kind: 'gold', cp: e.value };
   if (e.special) return { kind: 'special', name: e.special, qty: e.quantity || 1 };
   if (e.equipmentType) return { kind: 'type', type: e.equipmentType, label: e.displayName || TYPE_LABEL[e.equipmentType] || e.equipmentType, qty: e.quantity || 1 };
+  if (e.equipmentTypes?.length) return { kind: 'type', type: e.equipmentTypes.join('|'), label: e.displayName || e.equipmentTypes.map((x) => TYPE_LABEL[x] || x).join(' หรือ '), qty: e.quantity || 1 };
   if (e.item) { const it = findItem(db, e.item); return { kind: 'item', name: e.displayName || it?.name || e.item.split('|')[0], baseName: it?.name, item: it, qty: e.quantity || 1 }; }
   return { kind: 'special', name: JSON.stringify(e) };
 }

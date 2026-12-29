@@ -63,7 +63,7 @@ function save() {
 // Put another character on screen. The one that was open is already saved in the list.
 function show(id, o) {
   if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
-  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; save(); render(); window.scrollTo(0, 0);
+  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = migrate(o); st.mode = 'create'; atHome = false; tab = 'basics'; capSales(st); save(); render(); window.scrollTo(0, 0);
 }
 // Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
 function importFromHash() {
@@ -73,7 +73,25 @@ function importFromHash() {
   Drafts.open(''); st = migrate(o.state); st.mode = 'create'; atHome = false; tab = 'basics'; save();
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not in a browser */ }
 }
-function update(fn) { fn(st); save(); render(); }
+function update(fn) { fn(st); capSales(st); save(); render(); }
+// Nothing can be sold more times than the character has it: taking a purchase out, or changing the starting gear, takes the sale back too
+function capSales(s) {
+  const log = s.shop?.log; if (!log?.some((l) => l.act === 'sell')) return;
+  try {
+    const own = new Map(); const k = (n) => norm(n) || String(n).toLowerCase().trim(), add = (n, q) => own.set(k(n), (own.get(k(n)) || 0) + q);
+    const e = equipFor(db, s, R.derive(db, s));
+    e.items.forEach((x) => add(x.name, x.qty)); for (const g of e.granted || []) if (!own.has(k(g.name))) add(g.name, 1);
+    log.forEach((l) => { if (l.act === 'buy' && !l.service && !l.custom) add(l.name, l.qty); });
+    s.shop.log = log.filter((l) => { if (l.act !== 'sell') return true; const left = own.get(k(l.name)) || 0; l.qty = Math.min(l.qty, left); own.set(k(l.name), left - l.qty); return l.qty > 0; });
+  } catch { /* the list stays as it is */ }
+}
+// Forget the spells, tools and languages picked for a species or background that was changed
+function dropSource(s, src, slot) {
+  for (const id of Object.keys(s.grants || {})) if (id.startsWith(`${src}|`) || id.startsWith(`feat:${slot}|`)) delete s.grants[id];
+  R.clearPicks(s, `${src}|`); R.clearPicks(s, `feat:${slot}|`);
+}
+// Starting gear picks (an instrument, a gaming set) belong to one class or background
+const dropGearPicks = (s, k) => { for (const id of Object.keys(s.equipment?.picks || {})) if (id.startsWith(k)) delete s.equipment.picks[id]; };
 
 // ---------- path helpers (data-path="levels.0.asi.mode") ----------
 function getPath(o, p) { return p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
@@ -98,10 +116,26 @@ const btn = (label, action, data = '', cls = '') => `<button class="${cls}" data
 
 // ---------- render ----------
 let lastD = null;
+// Spells picked before the class, subclass, level or spellbook changed, and that can no longer be picked
+function spellChecks(d) {
+  for (const c of d.spellcasting) {
+    const extra = d.grants.filter((g) => g.owner === c.cls && g.kind === 'expanded').flatMap((g) => R.expandedSpells(db, g));
+    const list = new Set([...spellFilter(db, `class=${c.listClass}`), ...extra].map((s) => norm(s.name)));
+    const book = c.bookMax ? new Set([...c.chosen.book, ...d.grants.filter((g) => g.owner === c.cls && g.kind === 'known').flatMap((g) => g.picked || [])].map(norm)) : null;
+    const why = (n, from, where) => { const s = db.spellByName.get(norm(n)); return !s || !from.has(norm(n)) ? `ไม่อยู่ใน${where}` : s.level > c.maxLevel ? `เป็น Spell Level ${s.level} ซึ่งสูงเกินไป` : ''; };
+    for (const n of c.chosen.prepared) { const w = why(n, book || list, book ? 'ตำราเวทแล้ว' : `รายชื่อ Spell ของ ${c.cls}`); if (w) d.issues.push(`${c.cls}: เตรียม ${n} ไม่ได้ (${w}) เอาออกหรือเลือกใหม่`); }
+    for (const [k, label] of [['cantrips', 'Cantrip'], ['book', 'Spell ในตำราเวท']]) for (const n of c.chosen[k]) { const w = why(n, list, `รายชื่อ Spell ของ ${c.cls}`); if (w) d.issues.push(`${c.cls}: ${label} ${n} ใช้ไม่ได้ (${w}) ให้เลือกใหม่`); }
+  }
+}
 // Rules for a new character only (R01, C07). They stay out of rules.js because Halcyon Desk uses that file for characters of every Level.
 const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon', 'Old Valdorish', 'Siderean'];
 function startRules(d) {
+  spellChecks(d);
   if (RB) return;
+  for (const n of computeEquipment(d).notes) d.issues.push(`อุปกรณ์: ${n}`);
+  const worn = wornAc(d), has = (k) => d.armorProf.some((x) => norm(x).startsWith(k));
+  const bare = [worn.armor && !has(worn.armor.kind) && worn.armor.name, worn.shield && !has('shield') && 'Shield'].filter(Boolean);
+  if (bare.length) d.warnings.push(`${bare.join(' และ ')}: ตัวละครไม่ได้ฝึกใช้ (ไม่มี Armor Training) ใส่แล้วไม่ได้ประโยชน์ตามกฎ ถ้ามาจาก Magic Item ควรเลือกชิ้นอื่น`);
   if (d.level >= 2 && d.level <= 4) d.issues.push('Class และ Level: ตัวละครใหม่เริ่มได้ที่ Level 1 หรือ Level 5 เท่านั้น (R01)');
   if (d.level >= 5 && !st.start5) d.issues.push('เงินและ DT ของ Level 5: ยังไม่ได้ติ๊กรับ 500 GP และ 40 DT');
   // nothing chosen yet: one "pick a Class" line is enough, the first Class picked fills every level
@@ -173,7 +207,7 @@ const SLOT_TAB = { bg: 'background', species: 'species' };
 const OWNER_TAB = { bg: 'background', Background: 'background', species: 'species', Species: 'species' };
 // the step that holds the control for this to-do item (a feat from the Background is answered on the Background step)
 function issueTab(t, d) {
-  if (/Magic Item|^เงินและ DT/.test(t)) return 'equipment';
+  if (/Magic Item|^เงินและ DT|^อุปกรณ์:/.test(t)) return 'equipment';
   if (/เตรียม/.test(t)) return 'prepare';
   if (/^Point Buy|^Standard Array|^(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) เกิน/.test(t)) return 'basics';
   if (/^Species|^ภาษา|Size|เลือก Species/.test(t)) return 'species';
@@ -255,7 +289,7 @@ function sidebar(d) {
     ${(() => { const a = wornAc(d); return `<div title="${esc(a.note)}"><span>AC</span><b>${a.ac}</b></div>`; })()}
     <div><span>Prof.</span><b>${R.fmt(d.pb)}</b></div>
     ${(() => { const a = R.initiative(d); return `<div title="${esc(['DEX ' + R.fmt(d.ab.dex.mod), ...a.parts.map(([n, v]) => `${n} ${R.fmt(v)}`), ...(a.adv ? ['Advantage'] : [])].join(' · '))}"><span>Init.</span><b>${R.fmt(a.total)}${a.adv ? '<sup title="Advantage">A</sup>' : ''}</b></div>`; })()}
-    <div${d.speedNote ? ` title="${esc(d.speedNote)}"` : ''}><span>Speed</span><b>${esc(String(d.speed))}</b></div>
+    ${(() => { const p = armorSlow(d), n = [d.speedNote, p && `${p} −10 (Strength ไม่ถึง)`].filter(Boolean).join(', '); return `<div${n ? ` title="${esc(n)}"` : ''}><span>Speed</span><b>${esc(p ? String(d.speed).replace(/\d+/, (x) => Math.max(0, x - 10)) : String(d.speed))}</b></div>`; })()}
   </div>
   <div class="abils">${ab}</div>
   ${todoBox}${files}
@@ -672,6 +706,8 @@ function previewLines(ln, box) {
 const computeEquipment = (d) => equipFor(db, st, d);
 // AC with the armor and shield the sheet will have equipped (AC45–AC56), Defense and Medium Armor Master;
 // the best of that and the unarmored options (Unarmored Defense, natural armor)
+// the name of the worn armor whose Strength requirement the character does not meet (Speed −10, as the sheet works it out)
+const armorSlow = (d) => { const a = wornAc(d).armor; return a?.need > d.ab.str.total ? a.name : ''; };
 function wornAc(d) {
   let names = [];
   try { const v = sheetPayloadNow().cells['v2.1'] || {}; for (let i = 45; i <= 56; i++) if (v['AC' + i]) names.push(String(v['AC' + i])); } catch { names = []; }
@@ -686,10 +722,10 @@ function wornAc(d) {
     if (ty === 'S') { const s = 2 + plus(n, it); if (s > shield) shield = s; continue; }
     if (!['LA', 'MA', 'HA'].includes(ty) || !it.ac) continue;
     const ac = it.ac + plus(n, it) + (ty === 'LA' ? dex : ty === 'MA' ? Math.min(dex, mam ? 3 : 2) : 0);
-    if (!body || ac > body.ac) body = { ac, name: n, heavy: ty === 'HA' };
+    if (!body || ac > body.ac) body = { ac, name: n, heavy: ty === 'HA', need: +it.strength || 0, kind: { LA: 'light', MA: 'medium', HA: 'heavy' }[ty] };
   }
   const def = (d.feats || []).some((f) => /^defense$/i.test(String(f.name || ''))) ? 1 : 0;
-  return R.wornAC(d, { armor: body, shield, armorBonus: def });
+  return { ...R.wornAC(d, { armor: body, shield, armorBonus: def }), armor: body, shield };
 }
 const sheetPayloadNow = () => { const d = R.derive(db, st); return build21Payload(db, st, d, computeEquipment(d)); };
 function equipment(d) {
@@ -936,7 +972,7 @@ function onClick(ev) {
         return { id: s.sheet, label: s.sheet, sub: s.book, group: groupOf('species', loreOf('species', s)), f: { Size: (r?.size || []).map((z) => ({ S: 'Small', M: 'Medium', L: 'Large' }[z] || z)), 'Creature Type': (r?.creatureTypes || ['humanoid']).map((t) => (typeof t === 'string' ? t[0].toUpperCase() + t.slice(1) : t)), Trait: tr.Trait, Resistance: tr.Resistance, Immunity: tr.Immunity, ตัวเลือกย่อย: s.options.length || s.chooseVersion ? 'มี' : 'ไม่มี', หนังสือ: s.book } };
       }),
       detail: (it) => { const sp = R.campSpecies(db, it.id); const r = db.raceByKey.get(key(sp.race, sp.source)); return `<h3>${esc(sp.display)}</h3><p class="muted">ใช้ stat ของ ${esc(sp.version || sp.race)} ${book(sp.source)}</p>${loreCard('species', sp, renderEntries(r?.entries || []), 'Trait (กฎ)') || renderEntries(r?.entries || [])}`; },
-      onDone: ([id]) => update((s) => { if (s.species.sheet !== id) R.clearPicks(s, 'species|'); s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }),
+      onDone: ([id]) => { if (!id || st.species.sheet === id) return; update((s) => { dropSource(s, 'species', 'species'); s.species = { sheet: id, version: '', option: '', size: '', choices: {} }; }); },
     });
   }
   if (a === 'pickBackground') {
@@ -949,7 +985,7 @@ function onClick(ev) {
         return { id: b.sheet, label: b.sheet, sub: `${ab.join('/')} · ${R.bgSkills(bg || {}).join(', ')} · ${b.book}${why ? ` · <span class="warn">${esc(why)}</span>` : ''}`, disabled: !!why && st.background.sheet !== b.sheet, why, group: groupOf('background', loreOf('background', b)), f: { 'Ability Score': ab, Skill: R.bgSkills(bg || {}), Tool: backgroundTools(bg), Language: backgroundLangs(bg), 'Origin Feat': b.feat || '', หนังสือ: b.book, เลือกได้: why ? 'ไม่ได้' : 'ได้' } };
       }),
       detail: (it) => { const cb = R.campBackground(db, it.id); const bg = db.bgByKey.get(key(cb.name, cb.source)); return `<h3>${esc(cb.display)}</h3>${it.why ? `<p class="warn">เลือกไม่ได้: ${esc(it.why)}</p>` : ''}<p class="muted">ใช้ stat ของ ${esc(cb.name)} ${book(cb.source)}</p>${loreCard('background', cb, renderEntries(bg?.entries || [])) || renderEntries(bg?.entries || [])}`; },
-      onDone: ([id]) => update((s) => { if (s.background.sheet !== id) R.clearPicks(s, 'bg|'); s.background = { ...R.newCharacter().background, sheet: id }; }),
+      onDone: ([id]) => { if (!id || st.background.sheet === id) return; update((s) => { dropSource(s, 'bg', 'bg'); dropGearPicks(s, 'b'); s.background = { ...R.newCharacter().background, sheet: id }; }); },
     });
   }
   if (a === 'pickFeat') {
@@ -978,7 +1014,7 @@ function onClick(ev) {
       }),
       detail: (it) => `<h3>${esc(it.label)}${star(it.feat.name)}</h3>${prereqHtml(it.pre, it.why)}${renderEntries(it.fd?.entries || []) || '<p class="muted">ไม่มีรายละเอียดในเว็บ ดูในหนังสือ</p>'}`,
       onDone: ([id]) => {
-        const it = items.find((x) => x.id === id); if (!it) return;
+        const it = items.find((x) => x.id === id); if (!it || (cur && JSON.stringify(cur) === JSON.stringify(it.feat))) return; // the same feat again: its choices stay
         update((s) => {
           setPath(s, b.dataset.path, { ...it.feat });
           if (slot) R.clearFeatSlot(s, slot);
@@ -1201,7 +1237,7 @@ function onClick(ev) {
     // the file holds what the Sheet needs too (menu Halcyon → นำเข้า in the Sheet), and opens back in the web
     const blob = new Blob([JSON.stringify(sheetPayloadNow(), null, 1)], { type: 'application/json' });
     const u = URL.createObjectURL(blob); const l = document.createElement('a');
-    l.href = u; l.download = `${(st.name || 'character').replace(/[^\w฀-๿ -]/g, '')}.json`; l.click(); URL.revokeObjectURL(u);
+    l.href = u; l.download = `${(st.name || '').replace(/[^\w฀-๿ -]/g, '').trim() || 'character'}.json`; l.click(); URL.revokeObjectURL(u);
   }
 }
 
@@ -1248,7 +1284,7 @@ function onChange(ev) {
     const p = t.dataset.path; const v = t.type === 'checkbox' ? t.checked : t.type === 'number' || /^base\./.test(p) ? +t.value : t.value;
     update((s) => {
       const m = p.match(/^levels\.(\d+)\.cls$/);
-      if (m) { const first = !s.levels[+m[1]].cls, was = s.levels[0].cls; const all = !RB && v && +m[1] === 0 && !first && s.levels.length > 1 && s.levels.every((l) => l.cls === was) && confirm(`เปลี่ยนทุก Level จาก ${was} เป็น ${v} เลยไหม\n(กดยกเลิก = เปลี่ยนเฉพาะ Level 1)`); R.changeLevelClass(db, s, +m[1], v); if (first) s.levels.forEach((l, j) => { if (j > 0 && !l.cls) R.changeLevelClass(db, s, j, v); }); if (all) s.levels.forEach((l, j) => { if (j) R.changeLevelClass(db, s, j, v); }); return; }
+      if (m) { if (+m[1] === 0 && s.levels[0].cls && s.levels[0].cls !== v) { s.equipment.classOpt = 'A'; dropGearPicks(s, 'c'); } const first = !s.levels[+m[1]].cls, was = s.levels[0].cls; const all = !RB && v && +m[1] === 0 && !first && s.levels.length > 1 && s.levels.every((l) => l.cls === was) && confirm(`เปลี่ยนทุก Level จาก ${was} เป็น ${v} เลยไหม\n(กดยกเลิก = เปลี่ยนเฉพาะ Level 1)`); R.changeLevelClass(db, s, +m[1], v); if (first) s.levels.forEach((l, j) => { if (j > 0 && !l.cls) R.changeLevelClass(db, s, j, v); }); if (all) s.levels.forEach((l, j) => { if (j) R.changeLevelClass(db, s, j, v); }); return; }
       setPath(s, p, v);
       if (p === 'background.asiMode') s.background.asi = {};
       if (p === 'abilityMethod') s.base = v === 'array' ? { str: '', dex: '', con: '', int: '', wis: '', cha: '' } : { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };

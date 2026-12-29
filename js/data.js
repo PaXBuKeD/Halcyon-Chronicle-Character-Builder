@@ -38,13 +38,17 @@ export async function clearCache() {
 }
 
 async function fetchJson(url, onProgress) {
-  if (!CONFIG.noCache) {
-    const hit = await cacheGet(url);
-    if (hit && Date.now() - hit.t < CONFIG.cacheDays * 864e5) { onProgress?.(url, true); return hit.d; }
+  const hit = CONFIG.noCache ? null : await cacheGet(url);
+  if (hit && Date.now() - hit.t < CONFIG.cacheDays * 864e5) { onProgress?.(url, true); return hit.d; }
+  let d;
+  try {
+    const r = await fetch(encodeURI(url).replace(/#/g, '%23'));
+    if (!r.ok) throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`);
+    d = await r.json();
+  } catch (e) {
+    if (hit) { onProgress?.(url, true); return hit.d; } // the source is down or the file moved: the older copy in this browser still works
+    throw e;
   }
-  const r = await fetch(encodeURI(url).replace(/#/g, '%23'));
-  if (!r.ok) throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`);
-  const d = await r.json();
   if (!CONFIG.noCache) cachePut(url, { t: Date.now(), d });
   onProgress?.(url, false);
   return d;
