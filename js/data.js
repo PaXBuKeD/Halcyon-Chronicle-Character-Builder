@@ -33,6 +33,17 @@ async function cachePut(key, val) {
     db.transaction(STORE, 'readwrite').objectStore(STORE).put(val, key);
   } catch { /* storage full or private mode: ignore */ }
 }
+// Files of older commits, a month after they were stored (Halcyon Desk reads the same cache and may still be on an older one)
+async function dropOld() {
+  try {
+    const now = [CONFIG.dataBase, CONFIG.homebrewBase], s = (await idb()).transaction(STORE, 'readwrite').objectStore(STORE);
+    s.openKeyCursor().onsuccess = (ev) => {
+      const c = ev.target.result; if (!c) return;
+      const k = c.key; if (!now.some((b) => String(k).startsWith(b))) s.get(k).onsuccess = (g) => { if (!(Date.now() - g.target.result?.t < 30 * 864e5)) s.delete(k); };
+      c.continue();
+    };
+  } catch { /* storage is off */ }
+}
 export async function clearCache() {
   try { const db = await conn; db?.close(); conn = null; await new Promise((res) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = () => res(); }); } catch { }
 }
@@ -45,7 +56,7 @@ async function download(url, left = RETRIES) {
     if (!r.ok) { gone = r.status === 404 || r.status === 403; throw new Error(`โหลดไม่สำเร็จ (${r.status}): ${url}`); }
     return await r.json();
   } catch (e) {
-    if (gone || !left) throw e;
+    if (gone || !left) throw Object.assign(e, { gone });
     await new Promise((z) => setTimeout(z, (RETRIES + 1 - left) * 700));
     return download(url, left - 1);
   }
@@ -53,15 +64,17 @@ async function download(url, left = RETRIES) {
 const RETRIES = 2;
 async function fetchJson(url, onProgress) {
   const hit = CONFIG.noCache ? null : await cacheGet(url);
-  if (hit && Date.now() - hit.t < CONFIG.cacheDays * 864e5) { onProgress?.(url, true); return hit.d; }
-  let d;
+  // a file at a fixed commit never changes; "loose" = the newest version, kept in its place because the fixed one was gone
+  const pinned = (CONFIG.unpin || []).find(([a]) => url.includes(a));
+  if (hit && ((pinned && !hit.loose) || Date.now() - hit.t < CONFIG.cacheDays * 864e5)) { onProgress?.(url, true); return hit.d; }
+  let d, loose = false;
   try {
-    d = await download(url);
+    d = await download(url).catch((e) => { if (!e.gone || !pinned) throw e; loose = true; return download(url.replace(...pinned)); });
   } catch (e) {
     if (hit) { onProgress?.(url, true); return hit.d; } // the source is down or the file moved: the older copy in this browser still works
     throw e;
   }
-  if (!CONFIG.noCache) cachePut(url, { t: Date.now(), d });
+  if (!CONFIG.noCache) cachePut(url, loose ? { t: Date.now(), d, loose } : { t: Date.now(), d });
   onProgress?.(url, false);
   return d;
 }
@@ -200,6 +213,7 @@ export async function loadAll(campaign, onProgress) {
   const spellUrls = Object.entries(spellIndex).filter(([src]) => officialSpellSources.has(src) || src === 'PHB').map(([, f]) => B + 'spells/' + f);
   const spellFiles = await Promise.all(spellUrls.map((u) => fetchJson(u, tick)));
 
+  if (!CONFIG.noCache) dropOld();
   const raw = {};
   const push = (d) => { for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) (raw[k] = raw[k] || []).push(...v); };
   for (const [u, d] of Object.entries(files)) {

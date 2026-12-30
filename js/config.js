@@ -1,10 +1,19 @@
 // ตั้งค่าที่ดึงข้อมูล (แก้ไฟล์นี้ไฟล์เดียวถ้าลิงก์ข้อมูลเปลี่ยน)
 // Where the builder loads rules data from at runtime. The site itself stores no book text.
+// The rules data is read at fixed commits, so a change made there cannot break the site.
+// Moving to newer data: node tools/pin.mjs shows what changed, node tools/pin.mjs --write moves the pins. Test before pushing.
+const PIN = {
+  data: '0f39b6990933ece4bd4f3a608f741eefd26a9723', // 5etools-mirror-3/5etools-src
+  homebrew: '3dca7822c20efa360e3476ee1b7fdee7c01ab5d6', // TheGiddyLimit/homebrew
+};
+const RAW = 'https://raw.githubusercontent.com/';
 export const CONFIG = {
   // 5eTools data (official books). Change this if the mirror moves.
-  dataBase: 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/',
+  dataBase: `${RAW}5etools-mirror-3/5etools-src/${PIN.data}/data/`,
   // 5eTools homebrew repository (partner books)
-  homebrewBase: 'https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/',
+  homebrewBase: `${RAW}TheGiddyLimit/homebrew/${PIN.homebrew}/`,
+  // used only when a file is gone at its fixed commit (the source rewrote its history): the newest version instead
+  unpin: [[`/${PIN.data}/`, '/main/'], [`/${PIN.homebrew}/`, '/master/']],
   homebrewFiles: [
     'collection/D&D Beyond; D&D Beyond Drops.json',
     "collection/Griffin Macaulay; The Griffon's Saddlebag, Book 1 - 2024.json",
@@ -41,11 +50,12 @@ export const CONFIG = {
     sheet21Copy: 'https://docs.google.com/spreadsheets/d/1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s/copy',
     r08: 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409',
     r01: 'https://app.notion.com/p/429924cae7f881899735d02a171273a4',
+    c07: 'https://app.notion.com/p/429924cae7f8811f9d53e12e9f4d1790',
     r04: 'https://app.notion.com/p/429924cae7f881eca351c33bd3dc83ef',
   },
   // Notion lore (Background, Species): the second Apps Script deployment, Execute as "Me", access "Anyone" (README)
   loreUrl: 'https://script.google.com/macros/s/AKfycbwgKCoTOLM0uMPMOIidulWjjvSHa-_7IJWeIusrGWns6n8mUkUIlgmcH9EcYb2uBMoL0w/exec',
-  cacheDays: 7,
+  cacheDays: 7, // for files that are not at a fixed commit; the others never change
   // ตัวใหม่สร้างได้ถึง Level นี้ (R01: เริ่มที่ Level 1 หรือ 5) Level ต่อจากนั้นใช้ Halcyon Desk
   createMaxLevel: 5,
 };
@@ -55,5 +65,5 @@ const qs = new URLSearchParams(location.search);
 if (qs.get('data') === 'local') {
   CONFIG.dataBase = './mirror/5etools/data/';
   CONFIG.homebrewBase = './mirror/homebrew/';
-  CONFIG.noCache = true;
+  CONFIG.noCache = true; CONFIG.unpin = [];
 }

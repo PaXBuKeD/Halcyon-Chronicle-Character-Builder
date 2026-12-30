@@ -37,6 +37,7 @@ export function start(database) {
   document.body.addEventListener('input', onInput);
   document.body.addEventListener('error', (ev) => { const i = ev.target; if (i.matches?.('img.preview')) { i.hidden = true; i.nextElementSibling.hidden = false; } }, true);
   window.addEventListener('storage', otherTab);
+  window.addEventListener('popstate', onBack);
   try { render(); } catch (e) { // this one cannot be shown: keep it in the list and open the first page instead
     if (RB || atHome) throw e;
     console.error(e); Drafts.open(''); st = migrate(R.newCharacter()); atHome = true; render();
@@ -103,7 +104,7 @@ function save() {
 function show(id, o) {
   if (T.tally.busy) { alert('Tally กำลังกรอก Sheet อยู่ รอให้เสร็จก่อน'); return; }
   const n = migrate(o); summaryText(db, n, R.derive(db, n), equipFor(db, n, R.derive(db, n))); // a file that cannot be worked out is refused before it is saved
-  T.tally.done = null; T.tally.err = ''; Drafts.open(id); st = n; st.mode = 'create'; atHome = false; tab = 'basics'; fixShop(st); save(); render(); window.scrollTo(0, 0);
+  T.tally.done = null; T.tally.err = ''; Drafts.open(id); if (!id) fresh = `new${Date.now()}`; st = n; st.mode = 'create'; atHome = false; tab = 'basics'; fixShop(st); save(); render(); window.scrollTo(0, 0);
 }
 // Opened from the sheet ("เปิดในเว็บ" in the sheet's Builder tab): load the character saved in that sheet
 function importFromHash() {
@@ -176,6 +177,38 @@ function spellChecks(d) {
 // Rules for a new character only (R01, C07). They stay out of rules.js because Halcyon Desk uses that file for characters of every Level.
 const langLabel = (l) => (RARE_LANGUAGES.includes(l) ? `${l} (ภาษาหายาก)` : l);
 const RARE_LANGUAGES = ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon', 'Old Valdorish', 'Siderean'];
+// Languages of a new character (C07): one of the species' own and one standard. A clan language is standard for its own clan and rare for everyone else.
+const CLAN_LANGUAGES = ['Sharkai', 'Vorrkai', 'Gharkai', 'Tomakai', 'Harukkai', 'Kirikai', 'Nuukai', 'Oshkai', 'Tavakai', 'Veshi'];
+function langRules() {
+  const sp = R.campSpecies(db, st.species.sheet), all = db.campaign.languages, clan = (l) => CLAN_LANGUAGES.includes(l);
+  const std = all.filter((l) => !RARE_LANGUAGES.includes(l) && !clan(l));
+  // the Notion row now, else the copy in data/campaign.json ('*' = any standard language). null = the species has none written (Custom Lineage)
+  const live = sp && !sp.langs?.includes('*') ? [].concat(loreOf('species', sp)?.props?.['ภาษาประจำเผ่า'] || []) : [];
+  const own = live.length && live.every((l) => all.includes(l)) ? live : sp?.langs || null, any = !!own?.includes('*');
+  const native = own ? all.filter((l) => own.includes(l) || (any && std.includes(l))) : null;
+  return { sp, any, own: own?.filter((l) => l !== '*') || [], native, std: [...std, ...(native || []).filter(clan)] };
+}
+function langWarnings() {
+  const L = (st.languages || []).filter(Boolean), { sp, native, std, any, own } = langRules(); if (!L.length) return [];
+  const odd = L.filter((l) => !std.includes(l) && !native?.includes(l));
+  if (odd.length) return [`ภาษา ${odd.join(' และ ')} เป็นภาษาหายาก เลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (C07)`];
+  if (!native || L.length < 2) return [];
+  if (!L.some((l) => native.includes(l))) return [`ภาษา ${L.join(' และ ')}: ไม่มีภาษาประจำเผ่าของ ${sp.display} (${any ? 'ภาษามาตรฐานใดก็ได้' : own.join(' หรือ ')}) ต้องเลือกไว้ 1 ภาษา (C07)`];
+  if (!L.some((l) => std.includes(l))) return [`ภาษา ${L.join(' และ ')}: เป็นภาษาประจำเผ่าที่หายากทั้งคู่ เลือกได้ 1 ภาษา อีก 1 ภาษาต้องเป็นภาษามาตรฐาน (C07)`];
+  return [];
+}
+function langPick() {
+  const { sp, any, own, native, std } = langRules();
+  const pick = (i, label, group, list) => {
+    const cur = st.languages[i] || '', free = (l) => !st.languages.includes(l) || l === cur, opt = (l) => `<option value="${esc(l)}" ${l === cur ? 'selected' : ''}>${esc(langLabel(l))}</option>`;
+    const a = db.campaign.languages.filter((l) => list.includes(l) && free(l)), b = db.campaign.languages.filter((l) => !list.includes(l) && free(l));
+    return `<label>${label} <select data-path="languages.${i}" aria-label="ภาษาที่ ${i + 1}: ${label}"><option value="">— เลือก —</option><optgroup label="${group}">${a.map(opt).join('')}</optgroup>${b.length ? `<optgroup label="ภาษาอื่น">${b.map(opt).join('')}</optgroup>` : ''}</select></label>`;
+  };
+  const say = !sp ? 'เลือก Species ก่อน แล้วเว็บจะบอกภาษาประจำเผ่า' : !native ? `${esc(sp.display)} ไม่มีภาษาประจำเผ่าเขียนไว้ ตกลงกับ DM ว่าใช้ภาษาไหน`
+    : `ภาษาประจำเผ่าของ ${esc(sp.display)}: <b>${[...own.map(langLabel), any ? 'ภาษามาตรฐานใดก็ได้' : ''].filter(Boolean).map(esc).join('</b> หรือ <b>')}</b>${own.length + any > 1 ? ' (เลือก 1)' : ''}`;
+  const w = langWarnings();
+  return `<p id="nativelang">${say}</p><div class="row">${pick(0, 'ภาษาประจำเผ่า', native ? 'ภาษาประจำเผ่า' : 'ภาษามาตรฐาน', native || std)}${pick(1, 'ภาษามาตรฐาน', 'ภาษามาตรฐาน', std)}</div>${w.map((t) => `<p class="warn">${esc(t)}</p>`).join('')}`;
+}
 function startRules(d) {
   spellChecks(d);
   if (RB) return;
@@ -189,8 +222,7 @@ function startRules(d) {
   if (d.level >= 5 && !st.start5) d.issues.push('เงินและ DT ของ Level 5: ยังไม่ได้ติ๊กรับ 500 GP และ 40 DT');
   // nothing chosen yet: one "pick a Class" line is enough, the first Class picked fills every level
   if (st.levels.length > 1 && st.levels.every((l) => !l.cls)) d.issues = d.issues.filter((t) => !/^Level [2-9]: ยังไม่ได้เลือก Class/.test(t));
-  const rare = (st.languages || []).filter((l) => RARE_LANGUAGES.includes(l));
-  if (rare.length) d.warnings.push(`ภาษา ${rare.join(' และ ')} เป็นภาษาหายาก เลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (C07)`);
+  d.warnings.push(...langWarnings());
 }
 // A new character is only reminded about steps already visited; the last step shows everything. (no list = an older draft or a rebuild: all visited)
 const visited = (k) => !st.seen || tab === 'export' || k === tab || st.seen.includes(k);
@@ -215,6 +247,45 @@ function render(typing = false) {
   draw(typing);
   $('#side').querySelectorAll('details').forEach((x) => { const o = shut.get(x.firstElementChild.textContent.split(/[ (]/)[0]); if (o !== undefined) x.open = o; });
   if ($('#modal').hidden) toSpot(spot);
+  track();
+}
+// The browser's Back button walks through the site instead of leaving it: details -> list -> window closed -> the step before -> the first page.
+// Every place seen gets its own entry in the browser's history. depth: 0 = a page, 1 = a window on top of it, 2 = its details (phones show those alone)
+const place = () => { const m = $('#modal'); return { home: atHome, id: atHome || RB ? '' : Drafts.current() || fresh, tab: atHome ? '' : tab, depth: m.hidden ? 0 : m.classList.contains('showdetail') && innerWidth <= 700 ? 2 : 1 }; };
+// a new character has no id until its first save: it goes by a name of its own until then, and `saved` tells which id it got
+let fresh = `new${Date.now()}`; const saved = {};
+const samePage = (a, b) => a.home === b.home && a.id === b.id && a.tab === b.tab, samePlace = (a, b) => samePage(a, b) && a.depth === b.depth;
+let top = null, picker = null, quiet = false; // top: the entry we are on; picker: the open window; quiet: while going back
+const stamp = (how, p) => { top = p; try { history[how]({ hc: p }, ''); } catch { /* the browser limits how often */ } };
+const place0 = () => (RB ? '' : Drafts.current() || fresh); // the character in memory, also while the first page is on screen
+function track() {
+  if (quiet) return;
+  const p = place();
+  if (top?.id === fresh && p.id && p.id !== fresh && !saved[fresh]) { saved[fresh] = p.id; top = { ...top, id: p.id }; if (samePlace(p, top)) stamp('replaceState', top); }
+  if (!top) { const was = history.state?.hc; stamp('replaceState', { ...p, n: was?.n || 0 }); try { history.scrollRestoration = 'manual'; } catch { /* older browser */ } return; }
+  if (samePlace(p, top)) return;
+  if (samePage(p, top) && p.depth < top.depth) stamp('replaceState', { ...p, n: top.n, spare: true }); // a window closed by its own button: this entry now shows the page below it
+  else if (top.spare) stamp('replaceState', { ...p, n: top.n });
+  else stamp('pushState', { ...p, n: top.n + 1 });
+}
+function onBack(ev) {
+  if (!ev.state?.hc || !top) return;
+  const to = { ...ev.state.hc }; to.id = saved[to.id] || to.id;
+  const back = to.n < top.n, was = place(), stay = () => stamp('replaceState', { ...place(), n: to.n });
+  quiet = true;
+  try {
+    if (was.depth) { // a window is open: Back goes from its details to its list, then closes it
+      if (back) picker?.[was.depth === 2 ? 'list' : 'close']();
+      return stay();
+    }
+    if (samePage(was, to)) return back ? (top = to, history.back()) : stay(); // an entry left by a closed window has nothing of its own to show: go on
+    if (to.home) { save(); atHome = true; }
+    else {
+      if (atHome || to.id !== was.id) { const o = RB || to.id === place0() ? null : Drafts.load(to.id); atHome = !o && to.id !== place0(); if (o) show(to.id, o); }
+      if (!atHome && (RB || place0() === to.id)) enterTab(to.tab);
+    }
+    render(); window.scrollTo(0, 0); stay();
+  } catch (e) { console.error(e); atHome = !RB; render(); stay(); } finally { quiet = false; }
 }
 function draw(typing) {
   const d = R.derive(db, st); lastD = d; startRules(d);
@@ -437,8 +508,8 @@ function species(d) {
     html += grantsUI(d, (g) => g.owner === 'Species');
     html += profUI(d, (x) => x.owner === 'species');
   }
-  html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา คือภาษาประจำเผ่า 1 (ดูหน้าเผ่าใน C02) และภาษามาตรฐาน 1 ภาษาหายากเลือกได้เฉพาะที่เป็นภาษาประจำเผ่า (ดู C07)</p>
-    ${[0, 1].map((i) => sel(`languages.${i}`, db.campaign.languages.filter((l) => !st.languages.includes(l) || st.languages[i] === l).map((l) => [l, langLabel(l)]), st.languages[i], '— เลือก —', `aria-label="ภาษาที่ ${i + 1}"`)).join(' ')}
+  html += `</section><section><h2>ภาษา</h2><p>รู้ภาษา Common และเลือกเพิ่มอีก 2 ภาษา คือภาษาประจำเผ่า 1 และภาษามาตรฐาน 1 (ดู <a href="${CONFIG.links.c07}" target="_blank" rel="noopener">C07</a>)</p>
+    ${langPick()}
     ${d.extraLanguages.length ? `<p>ภาษาที่ได้เพิ่มจาก Class / Background / Feat / Subclass: ${d.extraLanguages.map((x) => `<b>${esc(x.name)}</b> <span class="muted">(${esc(x.from)})</span>`).join(', ')}</p>` : ''}</section>`;
   return html;
 }
@@ -583,6 +654,20 @@ function profUI(d, filter) {
   return `<div class="grants"><b>Tool และภาษาที่ได้</b><ul>${fixed('Tool', fixedT)}${fixed('Vehicle', veh)}${fixed('ภาษา', fixedL)}${tc.map((c) => choice(c, 'Tool', 'pickTools')).join('')}${lc.map((c) => choice(c, 'ภาษา', 'pickLangs')).join('')}</ul></div>`;
 }
 
+// Weapon Mastery in one line each, in our own words; the full rule comes from the book data
+const MASTERY = {
+  Cleave: 'ตีโดนแล้วตีเป้าที่สองซึ่งอยู่ติดกันได้อีก 1 ครั้ง เทิร์นละครั้ง ดาเมจครั้งนี้ไม่บวก Ability Modifier',
+  Graze: 'ตีพลาดก็ยังทำดาเมจเท่ากับ Ability Modifier ที่ใช้โจมตี',
+  Nick: 'โจมตีเพิ่มด้วยอาวุธ Light ใน Attack Action ได้เลย ไม่ใช้ Bonus Action เทิร์นละครั้ง',
+  Push: 'ตีโดนแล้วผลักเป้าขนาด Large หรือเล็กกว่าออกไปได้ถึง 10 ฟุต',
+  Sap: 'ตีโดนแล้วเป้าได้ Disadvantage ใน Attack Roll ครั้งถัดไป ก่อนเริ่มเทิร์นหน้าของเรา',
+  Slow: 'ตีโดนและทำดาเมจแล้ว Speed ของเป้าลดลง 10 ฟุตจนเริ่มเทิร์นหน้าของเรา',
+  Topple: 'ตีโดนแล้วเป้าต้องทอย Constitution Save ถ้าไม่ผ่านจะล้ม (Prone)',
+  Vex: 'ตีโดนและทำดาเมจแล้วเราได้ Advantage ใน Attack Roll ครั้งถัดไปกับเป้าเดิม ก่อนจบเทิร์นหน้าของเรา',
+};
+const masteryShort = (m) => String(m).split('/').map((x) => MASTERY[x]).filter(Boolean).join(' / ');
+const masteryRule = (m) => String(m).split('/').map((x) => (db.raw.itemMastery || []).find((y) => y.name === x && y.source === 'XPHB')).filter(Boolean).map((x) => renderEntries(x.entries || [])).join('');
+
 // ---------- 4. levels ----------
 function levels(d) {
   const max = RB ? st.rebuild.level : CONFIG.createMaxLevel || 5;
@@ -706,7 +791,7 @@ function choiceUI(d, row, c, p) {
     case 'mastery': {
       const cur = lv.mastery || [];
       const mOf = (n) => d.mastery.options.find((w) => w.name === n)?.mastery || '?';
-      return `<div class="pick"><b>Weapon Mastery</b> เลือกอาวุธเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count} · รวมทั้งตัวละคร ${d.mastery.chosen.length}/${d.mastery.count}</span> ${btn('เลือก', 'pickMastery', `data-i="${row.index}" data-count="${c.count}"`)}<div>${cur.map((n) => `<span class="chip">${esc(n)} (${esc(mOf(n))})</span>`).join(' ')}</div><p class="muted">เลือกได้เฉพาะอาวุธที่ถนัด เปลี่ยนได้ 1 อย่างทุก Long Rest</p></div>`;
+      return `<div class="pick"><b>Weapon Mastery</b> เลือกอาวุธเพิ่ม ${c.count} <span class="muted">${cur.length}/${c.count} · รวมทั้งตัวละคร ${d.mastery.chosen.length}/${d.mastery.count}</span> ${btn('เลือก', 'pickMastery', `data-i="${row.index}" data-count="${c.count}"`)}<div>${cur.map((n) => `<span class="chip">${esc(n)} (${esc(mOf(n))})</span>`).join(' ')}</div>${[...new Set(cur.map(mOf))].filter(masteryShort).map((m) => `<div class="mast"><b>${esc(m)}</b> ${esc(masteryShort(m))}</div>`).join('')}<p class="muted">เลือกได้เฉพาะอาวุธที่ถนัด เปลี่ยนได้ 1 อย่างทุก Long Rest</p></div>`;
     }
     case 'bonusSkills': return skillPicker(`${p}.bonusSkills`, c.count, c.from, `${esc(c.feature)}: Skill เพิ่มจากรายชื่อ ${esc(lv.cls)}`);
     case 'subSkills': return skillPicker(`${p}.subSkills`, c.count, c.from, `Skill จาก Subclass ${esc(c.sub)}${c.expertise ? ' (ได้ Expertise ด้วย)' : ''}${c.orLanguage ? ` (เลือกภาษาแทนได้ รวม ${c.total} อย่าง)` : ''}`);
@@ -927,7 +1012,7 @@ const viewMode = (v) => { try { if (v) localStorage.setItem(VIEW, v); return loc
 function openPicker({ title, items, multi = false, max = 1, selected = [], onDone, detail, cards = null }) {
   const m = $('#modal'), opener = spotOf(document.activeElement);
   let grid = !!cards && viewMode() !== 'list'; // cards or a plain list: the player's choice, kept in this browser
-  const close = () => { m.hidden = true; m.classList.remove('showdetail'); $('.mlist', m).innerHTML = ''; toSpot(opener); };
+  const close = () => { m.hidden = true; m.classList.remove('showdetail'); $('.mlist', m).innerHTML = ''; picker = null; toSpot(opener); track(); };
   // a pick made before the class or level changed may no longer be on the list
   const known = new Set(items.map((i) => i.id)); let chosen = selected.filter((id) => known.has(id)); let q = ''; let focus = (innerWidth > 700 && chosen[0]) || null; // phones show one half at a time: start on the list
   let grp = ''; const fsel = {}; let fopen = false;
@@ -972,14 +1057,15 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
   const drawRight = () => {
     $('.mtray', m).innerHTML = multi || chosen.length ? `<div class="tray"><b>เลือกแล้ว ${chosen.length}${multi ? '/' + max : ''}</b> ${chosen.map((id) => `<span class="chip x" data-id="${esc(id)}">${esc(byId.get(id)?.label || id)} <button data-m="rm" data-id="${esc(id)}" title="เอาออก">✕</button></span>`).join(' ') || '<span class="muted">ยังไม่ได้เลือก</span>'}</div>` : '';
     const d = $('.mdetail', m); d.innerHTML = focus ? (detail?.(byId.get(focus)) || '') : '<p class="muted">กดที่ชื่อเพื่ออ่านรายละเอียด</p>'; d.scrollTop = 0;
-    hydrateLore(d); m.classList.toggle('showdetail', !!focus);
+    hydrateLore(d); m.classList.toggle('showdetail', !!focus); track();
     $('.mfoot', m).innerHTML = multi ? `<button data-m="ok" class="primary">ตกลง (${chosen.length}/${max})</button>` : chosen.length ? '<button data-m="ok" class="primary">เลือก</button>' : '';
   };
+  const toList = () => { const was = focus; focus = null; mark(); drawRight(); rows().find((x) => x.dataset.id === was)?.focus(); };
   const qi = $('#mq', m); qi.oninput = () => { q = qi.value; drawList(); };
   m.onclick = (ev) => {
     const b = ev.target.closest('[data-m]');
     if (b?.dataset.m === 'close') { close(); return; }
-    if (b?.dataset.m === 'back') { const was = focus; focus = null; mark(); drawRight(); rows().find((x) => x.dataset.id === was)?.focus(); return; }
+    if (b?.dataset.m === 'back') { toList(); return; }
     const g = ev.target.closest('.gchip');
     if (g) { grp = g.dataset.g; m.querySelectorAll('.gchip').forEach((x) => x.classList.toggle('on', x === g)); drawList(); return; }
     if (b?.dataset.m === 'view') {
@@ -1035,6 +1121,7 @@ function openPicker({ title, items, multi = false, max = 1, selected = [], onDon
     const x = r[Math.min(to, r.length - 1)]; r.forEach((y) => { y.tabIndex = y === x ? 0 : -1; }); x.focus();
   };
   $('.mlist', m).addEventListener('error', (ev) => { if (ev.target.tagName === 'IMG') ev.target.remove(); }, true); // no picture: the letter behind it shows
+  picker = { close, list: toList };
   drawFilters(); drawList(); drawRight(); qi.focus();
   // pictures from Notion may arrive after the window opened
   if (cards) { const box = $('.mbox', m); cards.ready.then(() => { if (!box.isConnected || m.hidden) return; rows().forEach((x) => { const p = $('.cpic', x); if (p && !$('img', p)) p.insertAdjacentHTML('beforeend', picHtml(x.dataset.id)); }); }); }
@@ -1277,9 +1364,9 @@ function onClick(ev) {
     const other = new Set(d.mastery.chosen.filter((n) => !mine.includes(n)));
     openPicker({
       title: `Weapon Mastery (Level ${i + 1})`, multi: true, max: count, selected: mine,
-      items: d.mastery.options.map((w) => ({ id: w.name, label: w.name, sub: `${esc(w.mastery)} · ${w.category === 'simple' ? 'Simple' : 'Martial'} ${w.ranged ? 'Ranged' : 'Melee'}${other.has(w.name) ? ' · <span class="warn">เลือกไว้แล้วใน Level อื่น</span>' : ''}`,
+      items: d.mastery.options.map((w) => ({ id: w.name, label: w.name, sub: `${esc(w.mastery)} · ${w.category === 'simple' ? 'Simple' : 'Martial'} ${w.ranged ? 'Ranged' : 'Melee'}${other.has(w.name) ? ' · <span class="warn">เลือกไว้แล้วใน Level อื่น</span>' : ''}<br>${esc(masteryShort(w.mastery))}`,
         disabled: other.has(w.name), w, f: { Mastery: w.mastery, ประเภท: `${w.category === 'simple' ? 'Simple' : 'Martial'} ${w.ranged ? 'Ranged' : 'Melee'}` } })),
-      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>Mastery:</b> ${esc(it.w.mastery)}</p>${renderEntries(db.items.find((x) => x.name === it.label && x.source === 'XPHB')?.entries || [])}`,
+      detail: (it) => `<h3>${esc(it.label)}</h3><p><b>Mastery: ${esc(it.w.mastery)}</b><br>${esc(masteryShort(it.w.mastery))}</p>${masteryRule(it.w.mastery)}${renderEntries(db.items.find((x) => x.name === it.label && ['XPHB', 'XDMG'].includes(x.source))?.entries || [])}`,
       onDone: (ids) => update((s) => { s.levels[i].mastery = ids; }),
     });
   }
