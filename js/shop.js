@@ -75,12 +75,18 @@ export function catalog(db) {
   cache = { db, list };
   return list;
 }
-// Crafter (Player's Handbook 2024): 20 percent off every nonmagical item the character buys. Potions, scrolls, magic items and services stay at full price
-const magical = (db, e) => /^(Potion|Spell Scroll)\|/.test(e.id || '') || /\+\d|^\s*(potion|spell scroll)\b/i.test(e.name) || (db.itemsByName?.get(norm(e.name)) || []).some((i) => i.rarity && i.rarity !== 'none');
-export const crafterPrice = (db, e, on) => { const full = e.full ?? e.cp; return on && !e.service && !magical(db, e) ? (full < 1 ? full * 0.8 : Math.max(1, Math.round(full * 0.8))) : full; };
+// Crafter (Player's Handbook 2024): 20 percent off every nonmagical item the character buys. Potions, scrolls, magic items and services stay at full price,
+// and so do trade goods, trade bars, gems and art, because the shop buys those back at full price (R04)
+const byName = (db, name) => [...db.itemsByName?.get(norm(name)) || []].sort((a, b) => (ORDER.indexOf(a.source) + 1 || 99) - (ORDER.indexOf(b.source) + 1 || 99));
+const tradeGood = (it) => !!it && (!it.rarity || it.rarity === 'none') && /^(TG|TB|\$G|\$A)$/.test(typeOf(it));
+const magical = (db, e) => /^(Potion|Spell Scroll)\|/.test(e.id || '') || /\+\d|^\s*(potion|spell scroll)\b/i.test(e.name) || (([a]) => !!a?.rarity && a.rarity !== 'none')(byName(db, e.name)); // "Bolt" is ammunition first, a magic item of another book second
+export const crafterPrice = (db, e, on) => { const full = e.full ?? e.cp; return on && !e.service && !magical(db, e) && !tradeGood(byName(db, e.name)[0]) ? (full < 1 ? full * 0.8 : Math.max(1, Math.round(full * 0.8))) : full; };
 // the log keeps the full price in `full`, so gaining or losing the feat changes the price paid
 export function repriceLog(db, log, on) {
-  for (const e of log || []) { if (e.act !== 'buy') continue; const full = e.full ?? e.cp, cp = crafterPrice(db, e, on); e.cp = cp; if (cp !== full) e.full = full; else delete e.full; }
+  for (const e of log || []) {
+    if (e.act === 'sell' && tradeGood((e.src && findItem(db, `${e.name}|${e.src}`)) || best(db, e.name))) { e.cp = sellPrice(db, e.name, e.src); e.sub = 'เต็มราคา'; } // drafts from before 30 Dec 2026 hold half
+    if (e.act !== 'buy') continue; const full = e.full ?? e.cp, cp = crafterPrice(db, e, on); e.cp = cp; if (cp !== full) e.full = full; else delete e.full;
+  }
 }
 export const catalogEntry = (db, id) => catalog(db).find((x) => x.id === id);
 
@@ -132,12 +138,11 @@ export function shopState(db, st, equip) {
   // sheet rows sold out are kept (qty 0) so their row on the sheet can be emptied
   return { items: items.filter((x) => x.qty > 0), soldOut: items.filter((x) => x.qty <= 0 && x.fromSheet), cp, base, money: money(Math.max(0, cp)), short: cp < 0 };
 }
-// half price of an item the character owns (ordinary equipment only)
+// what the shop pays for an item the character owns: half for ordinary equipment, the full price for trade goods, trade bars, gems and art (R04)
 // same name in several books: the 2024 books first
 const ORDER = ['XPHB', 'XDMG', 'TCE', 'FTD'];
 function best(db, name) {
-  const all = db.itemsByName?.get(norm(name)) || [];
-  return [...all].sort((a, b) => (ORDER.indexOf(a.source) + 1 || 99) - (ORDER.indexOf(b.source) + 1 || 99))[0] || findItem(db, name);
+  return byName(db, name)[0] || findItem(db, name);
 }
 // price the sheet's Cost cell holds, in cp: plain number = gp, or "5,000 gp" / "5 sp" / "1 cp"
 export function costCp(cost) {
@@ -147,11 +152,12 @@ export function costCp(cost) {
   return cp > 0 ? cp : null;
 }
 // cost: the sheet's Cost cell, used for things the player added that are not in the books (half of it)
+export const sellsFull = (db, name, src) => tradeGood((src && findItem(db, `${name}|${src}`)) || best(db, name));
 export function sellPrice(db, name, src, cost) {
   const it = (src && findItem(db, `${name}|${src}`)) || best(db, name);
   if (!it) { const cp = costCp(cost); return cp ? Math.floor(cp / 2) : null; }
   if (it.value == null || (it.rarity && it.rarity !== 'none')) return null;
-  return Math.floor(it.value / 2);
+  return tradeGood(it) ? it.value : Math.floor(it.value / 2);
 }
 
 // text for the thread post (R04: what was bought or sold, the price and the money left), told by Tally,

@@ -7,7 +7,7 @@ import { equipmentOptions, itemsOfType, money, nonCoreItems, computeEquipment as
 import { LEVEL5_ITEMS, PLUS1_WEAPONS, START5, magicItemOf } from './magicitems.js';
 import { beastText, crNum, crText, formProblem } from './wildshape.js';
 import { choiceOptions, featChoiceDefs, featExpertiseCount } from './featurechoices.js';
-import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, lineCp, shopSummary, crafterPrice, repriceLog, priceText, itemNote } from './shop.js';
+import { catalog, catalogEntry, customGood, listedPrice, shopState, sellPrice, sellsFull, lineCp, shopSummary, crafterPrice, repriceLog, priceText, itemNote } from './shop.js';
 import { speciesTraits, backgroundTools, backgroundLangs, featCategory, featPrereqs, passes, nextState, activeCount } from './filters.js';
 import { loadLore, loreOn, loreOf, parentOf, groupOf, picturesOf, hydrateLore, loreError, loreReady } from './lore.js';
 import { build21Payload } from './sheet21.js';
@@ -898,8 +898,8 @@ function shopPanel(d) {
   const log = st.shop?.log || [];
   let h = `<section><h2>ร้านค้า</h2>
     <p>เงินตอนนี้: <b class="${S.short ? 'warn' : ''}">${S.short ? 'ติดลบ ' + priceText(-S.cp) : S.money.text}</b> <span class="muted">เริ่มจากอุปกรณ์และเงินเริ่มต้น (${priceText(S.base.cp)})</span></p>
-    <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
-    ${isCrafter(d) ? '<p class="note">Feat <b>Crafter</b>: ของที่ไม่ใช่ Magic Item ลด 20% ให้แล้วอัตโนมัติ (Potion, Spell Scroll และบริการร่าย Spell ไม่ลด) ช่องพิมพ์ของเองให้ใส่ราคาเต็ม</p>' : ''}
+    <p class="muted">ราคาตามกฎ <a href="${CONFIG.links.r04 || '#'}" target="_blank">R04</a>: อุปกรณ์ใน Player's Handbook (2024) ราคาตามหนังสือ, ปืนตามตาราง Novia, Potion ตาม Rarity, Spell Scroll ถึง Level 5 (บวกค่า Material ที่มีราคา), Trade Good ตาม Dungeon Master's Guide (2024) / ขายอุปกรณ์ทั่วไปได้ครึ่งราคา ขาย Trade Bar, Trade Good, อัญมณี และงานศิลปะได้เต็มราคา / Magic Item ถาวรซื้อขายกับร้านไม่ได้</p>
+    ${isCrafter(d) ? '<p class="note">Feat <b>Crafter</b>: ของที่ไม่ใช่ Magic Item ลด 20% ให้แล้วอัตโนมัติ (Potion, Spell Scroll, บริการร่าย Spell และของที่ขายคืนได้เต็มราคา เช่น Trade Good ไม่ลด) ช่องพิมพ์ของเองให้ใส่ราคาเต็ม</p>' : ''}
     ${S.short ? '<p class="warn">เงินไม่พอ: เอาของออกจากรายการ หรือขายของก่อน</p>' : ''}
     ${btn('🛒 ซื้อของ', 'shopBuy', '', 'primary')}
     <h3>พิมพ์ของเอง</h3><p class="muted">สำหรับของที่ร้านไม่มีในรายการ เช่น Diamond 300 GP สำหรับร่าย Spell ใช้ราคาตามหนังสือหรือราคาที่ DM บอก</p>
@@ -909,7 +909,7 @@ function shopPanel(d) {
       <td>${x.service ? 1 : `${btn('−', 'shopQty', `data-i="${i}" data-d="-1"`)} ${x.qty} ${btn('+', 'shopQty', `data-i="${i}" data-d="1"`)}`}</td><td>${x.act === 'buy' ? '−' : '+'}${priceText(lineCp(x))}${x.full ? ` <s class="muted">${priceText(lineCp({ ...x, cp: x.full }))}</s>` : ''}</td><td>${btn('✕', 'shopDel', `data-i="${i}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ยังไม่มี</p>'}</section>`;
   // selling
   const owned = S.items.filter((x) => !x.magic && !x.custom).map((x) => ({ ...x, half: sellPrice(db, x.name, x.src, x.cost) })).filter((x) => x.half);
-  h += `<section><h3>ขายของ (ครึ่งราคา)</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
+  h += `<section><h3>ขายของ</h3>${owned.length ? `<table class="tbl small">${owned.map((x) => `<tr><td>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</td><td>${priceText(x.half)} / ชิ้น${sellsFull(db, x.name, x.src) ? ' (เต็มราคา)' : ''}</td><td>${btn('ขาย 1', 'shopSell', `data-n="${esc(x.name)}" data-src="${esc(x.src || '')}" data-cost="${esc(x.cost ?? '')}"`)}</td></tr>`).join('')}</table>` : '<p class="muted">ไม่มีอุปกรณ์ทั่วไปที่ขายได้</p>'}
     <p class="muted">ของที่ไม่มีราคาในหนังสือ ของที่ Pack แตกเป็นชิ้น และ Magic Item ไม่อยู่ในรายการนี้</p></section>`;
   // summary for the thread
   const text = shopSummary(st, S);
@@ -1355,7 +1355,7 @@ function onClick(ev) {
     s.shop = s.shop || { log: [] }; s.shop.log = s.shop.log || [];
     const n = b.dataset.n; const src = b.dataset.src || undefined; const half = sellPrice(db, n, src, b.dataset.cost);
     const same = s.shop.log.find((l) => l.act === 'sell' && l.name === n);
-    if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: 'ครึ่งราคา' });
+    if (same) same.qty += 1; else s.shop.log.push({ act: 'sell', name: n, src, cp: half, qty: 1, sub: sellsFull(db, n, src) ? 'เต็มราคา' : 'ครึ่งราคา' });
   });
   if (a === 'copyShop') copyBox(b, '#shopsum');
   if (a === 'addLevel') update((s) => { s.levels.push({ cls: s.levels[s.levels.length - 1]?.cls || '' }); });
